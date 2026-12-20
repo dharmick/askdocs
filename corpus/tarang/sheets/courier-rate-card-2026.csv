@@ -1,0 +1,11 @@
+courier,zone,weight_slab,rate_inr,cod_fee
+Delhivery,metro,0-500g,42,2% of order (min Rs 30)
+Delhivery,metro,500g-1kg,58,2% of order (min Rs 30)
+Delhivery,rest_of_india,0-500g,68,2% of order (min Rs 30)
+Delhivery,rest_of_india,500g-1kg,91,2% of order (min Rs 30)
+Delhivery,north_east,0-500g,112,2% of order (min Rs 30)
+Blue Dart,metro,0-500g,79,Rs 45 flat
+Blue Dart,metro,500g-1kg,104,Rs 45 flat
+Blue Dart,rest_of_india,0-500g,118,Rs 45 flat
+Ekart,rest_of_india,0-500g,55,1.8% of order (min Rs 25)
+DTDC,north_east,0-500g,98,Rs 40 flat

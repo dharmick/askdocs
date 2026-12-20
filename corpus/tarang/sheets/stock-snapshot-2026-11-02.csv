@@ -1,0 +1,31 @@
+sku,name,units_in_stock,reorder_level,bin
+TT-KU-001,Indigo Block Print Kurta,35,20,A1-01
+TT-KU-002,Mustard Chikankari Kurta,8,20,B2-02
+TT-KU-003,Olive Linen Straight Kurta,60,20,C3-03
+TT-KU-004,Rose Anarkali Kurta,0,20,D4-04
+TT-KU-005,White Khadi Kurta,3,20,A5-05
+TT-KU-006,Maroon Bandhani Kurta,140,20,B6-06
+TT-KS-001,Teal Kurta Palazzo Set,3,20,C7-07
+TT-KS-002,Peach Chanderi Kurta Set,35,20,D1-08
+TT-KS-003,Black Mirror Work Kurta Set,0,20,A2-09
+TT-KS-004,Lavender Printed Kurta Set,140,20,B3-01
+TT-SA-001,Red Banarasi Silk Saree,14,20,C4-02
+TT-SA-002,Green Chanderi Saree,0,20,D5-03
+TT-SA-003,Navy Georgette Saree,3,20,A6-04
+TT-SA-004,Yellow Cotton Handloom Saree,60,20,B7-05
+TT-SA-005,Pink Chiffon Party Saree,60,20,C1-06
+TT-DU-001,Phulkari Dupatta,3,20,D2-07
+TT-DU-002,Gold Zari Silk Dupatta,14,20,A3-08
+TT-DU-003,Ivory Chiffon Dupatta,3,20,B4-09
+TT-SH-001,Men's Sky Blue Linen Shirt,140,20,C5-01
+TT-SH-002,Men's Indigo Cotton Shirt,60,20,D6-02
+TT-SH-003,Men's Beige Short Kurta,0,20,A7-03
+TT-DR-001,Ajrakh Midi Dress,3,20,B1-04
+TT-DR-002,Floral Maxi Dress,14,20,C2-05
+TT-DR-003,Denim Shirt Dress,0,20,D3-06
+TT-LE-001,Wine Velvet Lehenga,60,20,A4-07
+TT-LE-002,Pastel Georgette Lehenga,0,20,B5-08
+TT-PA-001,White Cotton Palazzo,14,20,C6-09
+TT-PA-002,Black Rayon Palazzo,0,20,D7-01
+TT-JA-001,Quilted Nehru Jacket,140,20,A1-02
+TT-JA-002,Khadi Bandi Jacket,8,20,B2-03

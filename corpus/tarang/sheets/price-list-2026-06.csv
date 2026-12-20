@@ -1,0 +1,31 @@
+sku,name,category,material,mrp_inr
+TT-KU-001,Indigo Block Print Kurta,kurta,cotton,1399
+TT-KU-002,Mustard Chikankari Kurta,kurta,cotton,1899
+TT-KU-003,Olive Linen Straight Kurta,kurta,linen,2199
+TT-KU-004,Rose Anarkali Kurta,kurta,rayon,1599
+TT-KU-005,White Khadi Kurta,kurta,khadi,1599
+TT-KU-006,Maroon Bandhani Kurta,kurta,cotton,1399
+TT-KS-001,Teal Kurta Palazzo Set,kurta set,rayon,2499
+TT-KS-002,Peach Chanderi Kurta Set,kurta set,chanderi,3299
+TT-KS-003,Black Mirror Work Kurta Set,kurta set,cotton,2899
+TT-KS-004,Lavender Printed Kurta Set,kurta set,cotton,1999
+TT-SA-001,Red Banarasi Silk Saree,saree,silk,8499
+TT-SA-002,Green Chanderi Saree,saree,chanderi,3699
+TT-SA-003,Navy Georgette Saree,saree,georgette,2799
+TT-SA-004,Yellow Cotton Handloom Saree,saree,cotton,2299
+TT-SA-005,Pink Chiffon Party Saree,saree,chiffon,3999
+TT-DU-001,Phulkari Dupatta,dupatta,cotton,899
+TT-DU-002,Gold Zari Silk Dupatta,dupatta,silk,1799
+TT-DU-003,Ivory Chiffon Dupatta,dupatta,chiffon,749
+TT-SH-001,Men's Sky Blue Linen Shirt,shirt,linen,1799
+TT-SH-002,Men's Indigo Cotton Shirt,shirt,cotton,1299
+TT-SH-003,Men's Beige Short Kurta,shirt,khadi,1199
+TT-DR-001,Ajrakh Midi Dress,dress,cotton,2399
+TT-DR-002,Floral Maxi Dress,dress,rayon,1999
+TT-DR-003,Denim Shirt Dress,dress,denim,2599
+TT-LE-001,Wine Velvet Lehenga,lehenga,velvet,12999
+TT-LE-002,Pastel Georgette Lehenga,lehenga,georgette,9499
+TT-PA-001,White Cotton Palazzo,palazzo,cotton,799
+TT-PA-002,Black Rayon Palazzo,palazzo,rayon,899
+TT-JA-001,Quilted Nehru Jacket,jacket,cotton,2299
+TT-JA-002,Khadi Bandi Jacket,jacket,khadi,1899

@@ -1,0 +1,1 @@
+Jaipur-based Tarang Threads crossed Rs 6 crore in annual revenue in the financial year ended March 2026, up from Rs 3.8 crore a year before, the company said. Founder and CEO Meenal Rao said the brand will open a second packing unit in 2027. The company employs 14 people and sells through its own website only.
