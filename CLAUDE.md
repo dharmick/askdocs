@@ -6,7 +6,8 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `pyproject.toml`: uv project (Python 3.12), package in `src/askdocs/`
 - `compose.dev.yml`: local Postgres with pgvector on `127.0.0.1:5435`
 - `.env.example`: variable names only
-- `evals/`: `cases.csv` (questions and right answers) and `results/` (one file per run)
+- `evals/cases_tarang.csv`: 78 Tarang questions with right answers and evidence quotes (made by `scripts/build_cases_tarang.py`, which also checks every quote exists in its file). Wikipedia cases and the sync case come later. `evals/results/`: one file per run
+- `scripts/`: one-off and repeatable scripts
 - `corpus/tarang/`: invented Tarang Threads documents (committed), by folder: policies, sops, suppliers, meetings, sheets, web, hr, support, misc
 - `corpus/_notes/company-facts.md`: names and numbers that keep the corpus consistent (not ingested)
 - `data/`: Wikipedia snapshot (gitignored, rebuilt by script)
