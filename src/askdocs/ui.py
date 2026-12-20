@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
+from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so `streamlit run` finds the package without install
 
@@ -260,16 +260,28 @@ def show_document(index: str, doc_id: str, chunk: str, label: str):
     with tab_text:
         if not found:
             st.caption("The passage could not be located in the text; showing the whole document.")
-        components.html(page(body), height=520, scrolling=True)
+        st.iframe(page(body), height=520)
     with tab_orig:
         if ext == "pdf":
             st.pdf(data, height=520)
         elif ext in ("html", "htm"):
-            components.html(data.decode("utf-8", "replace"), height=520, scrolling=True)
+            st.iframe(safe_html(data), height=520)
         elif ext == "md":
             st.markdown(data.decode("utf-8", "replace"))
         else:
             st.text(data.decode("utf-8", "replace"))
+
+
+def safe_html(data: bytes) -> str:
+    """The original HTML of a document, without scripts or embedded frames: the iframe shares the page's origin, and the
+    files in the folder are not trusted."""
+    soup = BeautifulSoup(data, "lxml")
+    for t in soup(["script", "iframe", "object", "embed", "base"]):
+        t.decompose()
+    for t in soup.find_all(True):
+        for a in [a for a in t.attrs if a.lower().startswith("on")]:
+            del t.attrs[a]
+    return str(soup)
 
 
 def show_assistant(m: dict):
@@ -304,62 +316,72 @@ def show_assistant(m: dict):
             st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
+CHAT_HEIGHT = 520  # pixels; Streamlit cannot fill "the rest of the screen", so the message box has a fixed height
+
+
 def chat_settings(indexes: list[dict]) -> dict:
-    st.sidebar.header("Chat settings")
-    index = st.sidebar.selectbox("Index", [i["name"] for i in indexes], help="Which embedded folder to ask about.")
-    mode = st.sidebar.selectbox("Retrieval mode", ["hybrid", "dense", "bm25"])
-    rr = st.sidebar.selectbox("Reranker", list(RERANKERS), index=1)
-    rewrite = st.sidebar.toggle("Rewrite follow-up questions", value=True)
-    decompose = st.sidebar.toggle("Split multi-part questions", value=True)
-    k = st.sidebar.slider("Chunks sent to the model", 3, 10, 5)
-    llm = st.sidebar.text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
-    if st.sidebar.button("Clear chat"):
+    st.subheader("Settings")
+    index = st.selectbox("Index", [i["name"] for i in indexes], help="Which embedded folder to ask about.")
+    mode = st.selectbox("Retrieval mode", ["hybrid", "dense", "bm25"])
+    rr = st.selectbox("Reranker", list(RERANKERS), index=1)
+    rewrite = st.toggle("Rewrite follow-up questions", value=True)
+    decompose = st.toggle("Split multi-part questions", value=True)
+    k = st.slider("Chunks sent to the model", 3, 10, 5)
+    llm = st.text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
+    if st.button("Clear chat"):
         st.session_state.messages = []
         st.rerun()
     return {"index": index, "mode": mode, "reranker": RERANKERS[rr], "rewrite": rewrite, "decompose": decompose, "k": k, "llm": llm}
 
 
 def chat_page():
-    st.title("AskDocs")
     indexes = db.list_indexes(get_conn())
     if not indexes:
+        st.title("AskDocs")
         st.info("Nothing is indexed yet. Open the Index page and choose a folder first.")
         return
     if "messages" not in st.session_state:
         st.session_state.messages = []
-    cfg = chat_settings(indexes)
+    left, right = st.columns([3, 1], gap="large")
+    with right:
+        cfg = chat_settings(indexes)
     entry = next(i for i in indexes if i["name"] == cfg["index"])
-    st.caption(f"Asking {entry['documents']} documents from {folder_label(entry)}. "
-               "Answers cite their sources, or say the documents do not contain the answer.")
-    if not os.environ.get("OPENROUTER_API_KEY"):
-        st.error("OPENROUTER_API_KEY is missing. Put it in .env and restart the page.")
-        st.stop()
-    for m in st.session_state.messages:
-        with st.chat_message(m["role"]):
-            if m["role"] == "user":
-                st.markdown(m["text"])
-            else:
+    with left:
+        st.subheader("AskDocs")
+        st.caption(f"Asking {entry['documents']} documents from {folder_label(entry)}. "
+                   "Answers cite their sources, or say the documents do not contain the answer.")
+        if not os.environ.get("OPENROUTER_API_KEY"):
+            st.error("OPENROUTER_API_KEY is missing. Put it in .env and restart the page.")
+            st.stop()
+        box = st.container(height=CHAT_HEIGHT, border=True)  # the messages scroll inside this box; the input stays below it
+        q = st.chat_input("Ask a question about your documents")
+    with box:
+        for m in st.session_state.messages:
+            with st.chat_message(m["role"]):
+                if m["role"] == "user":
+                    st.markdown(m["text"])
+                else:
+                    show_assistant(m)
+        if q:
+            with st.chat_message("user"):
+                st.markdown(q)
+            user = {"role": "user", "text": q}
+            with st.chat_message("assistant"):
+                with st.spinner("Searching and answering..."):
+                    try:
+                        m = run_question(q, cfg) | {"asked": q}
+                    except Exception as e:
+                        m = {"role": "assistant", "text": f"Something failed: {e}", "error": True}
+                m["id"] = len(st.session_state.messages) + 1
                 show_assistant(m)
-    if q := st.chat_input("Ask a question about your documents"):
-        with st.chat_message("user"):
-            st.markdown(q)
-        user = {"role": "user", "text": q}
-        with st.chat_message("assistant"):
-            with st.spinner("Searching and answering..."):
-                try:
-                    m = run_question(q, cfg) | {"asked": q}
-                except Exception as e:
-                    m = {"role": "assistant", "text": f"Something failed: {e}", "error": True}
-            m["id"] = len(st.session_state.messages) + 1
-            show_assistant(m)
-        st.session_state.messages += [user, m]
+            st.session_state.messages += [user, m]
 
 
 def main():
     st.set_page_config(page_title="AskDocs", layout="wide")
     has_index = bool(db.list_indexes(get_conn()))
     pg = st.navigation([st.Page(chat_page, title="Chat", url_path="chat", default=has_index),
-                        st.Page(index_page, title="Index", url_path="index", default=not has_index)], position="top")
+                        st.Page(index_page, title="Index", url_path="index", default=not has_index)], position="sidebar")
     pg.run()
 
 
