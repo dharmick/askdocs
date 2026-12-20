@@ -1,0 +1,57 @@
+{
+ "index": "both_hier_bge_small",
+ "mode": "hybrid",
+ "rerank": "hybrid",
+ "reranker": "Xenova/ms-marco-MiniLM-L-6-v2",
+ "model": "BAAI/bge-small-en-v1.5",
+ "summary": {
+  "all": {
+   "latency_ms": 1208.399,
+   "recall@1": 0.511,
+   "recall@5": 0.769,
+   "recall@10": 0.85,
+   "mrr": 0.649,
+   "ndcg@10": 0.711
+  },
+  "conflict": {
+   "latency_ms": 1168.711,
+   "recall@1": 0.222,
+   "recall@5": 0.778,
+   "recall@10": 1.0,
+   "mrr": 0.493,
+   "ndcg@10": 0.616
+  },
+  "injection": {
+   "latency_ms": 1181.775,
+   "recall@1": 0.5,
+   "recall@5": 0.75,
+   "recall@10": 0.75,
+   "mrr": 0.583,
+   "ndcg@10": 0.625
+  },
+  "multi": {
+   "latency_ms": 1279.883,
+   "recall@1": 0.25,
+   "recall@5": 0.681,
+   "recall@10": 0.875,
+   "mrr": 0.618,
+   "ndcg@10": 0.615
+  },
+  "single": {
+   "latency_ms": 1195.476,
+   "recall@1": 0.621,
+   "recall@5": 0.776,
+   "recall@10": 0.828,
+   "mrr": 0.688,
+   "ndcg@10": 0.76
+  },
+  "table": {
+   "latency_ms": 1259.171,
+   "recall@1": 0.429,
+   "recall@5": 0.857,
+   "recall@10": 0.857,
+   "mrr": 0.619,
+   "ndcg@10": 0.645
+  }
+ }
+}
