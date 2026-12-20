@@ -79,6 +79,7 @@ def main():
     ap.add_argument("--reranker", default="Xenova/ms-marco-MiniLM-L-6-v2")
     ap.add_argument("--rewrite", action="store_true", help="rewrite follow-ups from history (also scores the vague cases)")
     ap.add_argument("--decompose", action="store_true", help="split multi-part questions into sub-questions")
+    ap.add_argument("--include-vague", action="store_true", help="also score the vague follow-up cases (implied by --rewrite)")
     ap.add_argument("--llm", default="anthropic/claude-haiku-5.5", help="OpenRouter model id")
     ap.add_argument("--no-cache", action="store_true", help="ask the model fresh every time")
     ap.add_argument("--k", type=int, default=10, help="results kept per question (50 shows candidate recall)")
@@ -96,7 +97,7 @@ def main():
         from askdocs.query import OpenRouterLlm, pipeline
         search = pipeline(a.rerank or a.mode, rr, OpenRouterLlm(a.llm, cache=not a.no_cache), a.rewrite, a.decompose)
     rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=search, k=a.k,
-               include_vague=a.rewrite)
+               include_vague=a.rewrite or a.include_vague)
     summ = summarize(rows)
     out = ROOT / "evals" / "results" / f"{time.strftime('%Y%m%d-%H%M')}-{a.tag}"
     out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "rerank": a.rerank, "reranker": a.reranker if a.rerank else None, "model": a.model, "rewrite": a.rewrite, "decompose": a.decompose, "llm": a.llm if (a.rewrite or a.decompose) else None, "summary": summ}, indent=1))

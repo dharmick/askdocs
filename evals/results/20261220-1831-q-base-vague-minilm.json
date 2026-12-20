@@ -1,0 +1,68 @@
+{
+ "index": "both_recursive_bge_small",
+ "mode": "hybrid",
+ "rerank": "hybrid",
+ "reranker": "Xenova/ms-marco-MiniLM-L-6-v2",
+ "model": "BAAI/bge-small-en-v1.5",
+ "rewrite": false,
+ "decompose": false,
+ "llm": null,
+ "summary": {
+  "all": {
+   "latency_ms": 1079.985,
+   "recall@1": 0.511,
+   "recall@5": 0.741,
+   "recall@10": 0.835,
+   "mrr": 0.642,
+   "ndcg@10": 0.701
+  },
+  "conflict": {
+   "latency_ms": 1088.967,
+   "recall@1": 0.222,
+   "recall@5": 0.778,
+   "recall@10": 1.0,
+   "mrr": 0.493,
+   "ndcg@10": 0.616
+  },
+  "injection": {
+   "latency_ms": 1045.175,
+   "recall@1": 0.5,
+   "recall@5": 0.75,
+   "recall@10": 0.75,
+   "mrr": 0.583,
+   "ndcg@10": 0.625
+  },
+  "multi": {
+   "latency_ms": 1149.367,
+   "recall@1": 0.25,
+   "recall@5": 0.639,
+   "recall@10": 0.792,
+   "mrr": 0.597,
+   "ndcg@10": 0.579
+  },
+  "single": {
+   "latency_ms": 1063.879,
+   "recall@1": 0.638,
+   "recall@5": 0.776,
+   "recall@10": 0.845,
+   "mrr": 0.705,
+   "ndcg@10": 0.777
+  },
+  "table": {
+   "latency_ms": 1206.014,
+   "recall@1": 0.429,
+   "recall@5": 0.857,
+   "recall@10": 0.857,
+   "mrr": 0.619,
+   "ndcg@10": 0.645
+  },
+  "vague": {
+   "latency_ms": 899.425,
+   "recall@1": 0.25,
+   "recall@5": 0.25,
+   "recall@10": 0.5,
+   "mrr": 0.292,
+   "ndcg@10": 0.339
+  }
+ }
+}

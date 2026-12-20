@@ -13,7 +13,7 @@ from typing import Protocol
 
 import httpx
 
-from askdocs.retrieve import MODES, Hit, rrf
+from askdocs.retrieve import MODES, Hit
 
 CACHE = Path(__file__).resolve().parents[2] / ".cache" / "llm.json"
 
@@ -82,9 +82,20 @@ def decompose(llm: Llm, question: str) -> list[str]:
     return subs[:4] or [question]
 
 
+def interleave(lists: list[list[Hit]], k: int) -> list[Hit]:
+    """Round robin: the best chunk of each list in turn, skipping repeats. Unlike RRF this does not reward chunks that
+    appear in several lists, which pushed generic chunks above the one specific chunk each sub-question found."""
+    out, seen = [], set()
+    for rank in range(max(map(len, lists))):
+        for lst in lists:
+            if rank < len(lst) and (lst[rank].doc_id, lst[rank].ord) not in seen:
+                seen.add((lst[rank].doc_id, lst[rank].ord)); out.append(lst[rank])
+    return out[:k]
+
+
 def pipeline(mode: str, reranker=None, llm: Llm | None = None, do_rewrite: bool = False,
              do_decompose: bool = False, depth: int = 50):
-    """A search function: rewrite, split, search each part (rerank each part), merge with the whole question.
+    """A search function: rewrite, split, search each part (rerank each part), round-robin merge, the whole question last.
     `search.last` keeps what the last call did, for the evals and for the UI's "How this was found"."""
 
     def one(conn, emb, query, index, k):
@@ -94,11 +105,12 @@ def pipeline(mode: str, reranker=None, llm: Llm | None = None, do_rewrite: bool 
     def search(conn, emb, question, index, k=10, history=""):
         q = rewrite(llm, question, history) if do_rewrite else question
         subs = decompose(llm, q) if do_decompose else [q]
-        lists = [one(conn, emb, q, index, depth)]
-        if len(subs) > 1 or subs[0] != q:
-            lists += [one(conn, emb, s, index, depth) for s in subs]
-        search.last = {"query": q, "sub_questions": subs if len(lists) > 1 else []}
-        return (lists[0] if len(lists) == 1 else rrf(lists, depth))[:k]
+        whole = one(conn, emb, q, index, depth)
+        split = len(subs) > 1
+        search.last = {"query": q, "sub_questions": subs if split else []}
+        if not split:
+            return whole[:k]
+        return interleave([one(conn, emb, s, index, depth) for s in subs] + [whole], k)
 
     search.wants_history = True
     search.last = {}

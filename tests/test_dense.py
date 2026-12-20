@@ -67,3 +67,11 @@ def test_rewrite_and_decompose_with_a_fake_model():
     assert rewrite(llm, "and the price lock?", "Q: payment terms with Chanderi? A: 50% advance") == "What is the price lock at Chanderi?"
     assert decompose(llm, "Compare lead times and price locks")[1] == "What is the Chanderi price lock?"
     assert decompose(lambda s, u: "not json", "Plain question") == ["Plain question"]
+
+
+def test_interleave_takes_best_of_each_list_and_skips_repeats():
+    from askdocs.query import interleave
+    from askdocs.retrieve import Hit
+    h = lambda d: Hit(d, 0, "", {}, 1.0)
+    out = interleave([[h("a"), h("b")], [h("c"), h("a")], [h("g")]], 10)
+    assert [x.doc_id for x in out] == ["a", "c", "g", "b"]
