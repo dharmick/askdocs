@@ -75,3 +75,13 @@ def test_interleave_takes_best_of_each_list_and_skips_repeats():
     h = lambda d: Hit(d, 0, "", {}, 1.0)
     out = interleave([[h("a"), h("b")], [h("c"), h("a")], [h("g")]], 10)
     assert [x.doc_id for x in out] == ["a", "c", "g", "b"]
+
+
+def test_answer_parses_citations_and_refusal():
+    from askdocs.answer import REFUSAL, answer, format_sources
+    from askdocs.retrieve import Hit
+    hits = [Hit("a.md", 0, "COD fee: Rs 50", {"heading": "COD"}, 1.0), Hit("b.pdf", 0, "Free from Rs 999", {"page": 2}, 0.9)]
+    assert "[2] b.pdf (page 2)" in format_sources(hits)
+    r = answer(lambda s, u: "The fee is Rs 50 [1] and shipping is free from Rs 999 [2][9].", "q", hits)
+    assert r["cited"] == [0, 1] and not r["refused"]  # [9] is not a source, ignored
+    assert answer(lambda s, u: REFUSAL, "q", hits)["refused"]
