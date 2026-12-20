@@ -27,7 +27,7 @@ def conn():
     except Exception as e:
         pytest.skip(f"no database: {e}")
     yield c
-    c.execute("DROP TABLE IF EXISTS chunks_test_dense")
+    c.execute("DROP TABLE IF EXISTS chunks_test_dense"); c.execute("DROP TABLE IF EXISTS docs_test_dense")
 
 
 def test_build_and_search(conn, tmp_path):
@@ -85,3 +85,38 @@ def test_answer_parses_citations_and_refusal():
     r = answer(lambda s, u: "The fee is Rs 50 [1] and shipping is free from Rs 999 [2][9].", "q", hits)
     assert r["cited"] == [0, 1] and not r["refused"]  # [9] is not a source, ignored
     assert answer(lambda s, u: REFUSAL, "q", hits)["refused"]
+
+
+def test_sync_adds_changes_deletes_and_skips_unchanged(conn, tmp_path):
+    from askdocs.sync import sync_index
+    ix = "test_dense"
+    (tmp_path / "ship.md").write_text("# Shipping\nFree shipping on orders of Rs 999 and above.")
+    (tmp_path / "leave.md").write_text("# Leave\nEighteen paid leave days every year for employees.")
+    build_index(conn, FolderSource(tmp_path), ix, "recursive", FakeEmbedder())
+    emb, src = FakeEmbedder(), FolderSource(tmp_path)
+    r = sync_index(conn, src, ix, "recursive", emb)
+    assert r["added"] == r["changed"] == r["deleted"] == [] and r["unchanged"] == 2 and r["chunks_written"] == 0
+    (tmp_path / "ship.md").write_text("# Shipping\nFree shipping on orders of Rs 1,499 and above.")  # changed
+    (tmp_path / "leave.md").unlink()                                                                    # deleted
+    (tmp_path / "cod.md").write_text("# COD\nCash on delivery fee is Rs 50 per order.")                # added
+    (tmp_path / "pic.png").write_bytes(b"x")                                                            # cannot be parsed
+    assert sync_index(conn, src, ix, "recursive", emb, dry_run=True)["changed"] == ["ship.md"]
+    assert conn.execute(f"SELECT count(*) FROM chunks_{ix} WHERE text LIKE '%999%'").fetchone()[0] == 1  # dry run changed nothing
+    r = sync_index(conn, src, ix, "recursive", emb)
+    assert (r["added"], r["changed"], r["deleted"], r["skipped"]) == (["cod.md", "pic.png"], ["ship.md"], ["leave.md"], ["pic.png"])  # an unparsable file counts as added, then is skipped
+    ids = {d for (d,) in conn.execute(f"SELECT doc_id FROM chunks_{ix}").fetchall()}
+    assert ids == {"ship.md", "cod.md"}
+    top = dense(conn, emb, "free shipping orders", ix, k=1)[0]
+    assert "1,499" in top.text and "999" not in top.text  # the old text is gone, the new text answers
+    assert sync_index(conn, src, ix, "recursive", emb)["unchanged"] == 2  # ship and cod; the png is tried and skipped again each sync
+
+
+def test_sync_refuses_an_index_with_no_recorded_versions(conn, tmp_path):
+    from askdocs.sync import adopt, sync_index
+    (tmp_path / "a.md").write_text("# A\nalpha text here")
+    build_index(conn, FolderSource(tmp_path), "test_dense", "recursive", FakeEmbedder())
+    conn.execute("DELETE FROM docs_test_dense")  # as if the index were built before versions existed
+    with pytest.raises(RuntimeError):
+        sync_index(conn, FolderSource(tmp_path), "test_dense", "recursive", FakeEmbedder())
+    assert adopt(conn, FolderSource(tmp_path), "test_dense") == 1
+    assert sync_index(conn, FolderSource(tmp_path), "test_dense", "recursive", FakeEmbedder())["unchanged"] == 1

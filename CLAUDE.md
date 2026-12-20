@@ -13,7 +13,8 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `src/askdocs/chunk.py`: `fixed`, `recursive` and `hierarchical` chunkers (sizes in characters; hierarchical = small children searched, parent text returned)
 - `src/askdocs/db.py`: connection, one `chunks_<index>` table per chunking variant (pgvector, HNSW cosine)
 - `src/askdocs/embed.py`: `Embedder` interface; `FastEmbedder` = local bge-small (model download needed once)
-- `src/askdocs/ingest.py`: `build_index` (parse, chunk, embed, store; full rebuild)
+- `src/askdocs/ingest.py`: `build_index` (parse, chunk, embed, store; full rebuild; records each document's version)
+- `src/askdocs/sync.py`: incremental sync (`sync_index`: added, changed, deleted, unchanged by document version in `docs_<index>`; one transaction per document; `adopt` records versions for an index built before sync existed). `scripts/sync_index.py` runs it (`--dry-run`, `--adopt`); `scripts/sync_demo.py` is the sync eval case: edit, delete and add a file in a temp copy, sync, the answers change (needs `OPENROUTER_API_KEY`)
 - `src/askdocs/retrieve.py`: `dense`, own `BM25`, `rrf` and `hybrid` search; `lift` swaps matched children for their parent (hierarchical index); `MODES` maps names to them
 - `src/askdocs/evalrun.py`: retrieval evals (recall@1/5/10, MRR, nDCG@10 by question type); `python -m askdocs.evalrun --index <name> --mode dense|bm25|hybrid --cases tarang|wikipedia|all`
 - `scripts/build_index.py`: build an index (`--corpus tarang|wikipedia|both --chunker fixed|recursive --index <name>`)

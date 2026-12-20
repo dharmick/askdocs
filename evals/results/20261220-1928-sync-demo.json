@@ -1,0 +1,63 @@
+{
+ "index": "demo_sync_tarang",
+ "failed": [],
+ "sync_seconds": 0.1,
+ "steps": [
+  {
+   "step": "before: COD fee",
+   "question": "What is the COD fee?",
+   "answer": "The COD fee is Rs 50 per order [1]. Courier rate cards list separate COD fees charged by each carrier, such as 1.8% of order (min Rs 25) for Ekart or Rs 45 flat for Blue Dart [2][3].",
+   "ok": true
+  },
+  {
+   "step": "before: gift wrap",
+   "question": "How much is gift wrapping?",
+   "answer": "Gift wrap costs Rs 60 per order, not per item [1].",
+   "ok": true
+  },
+  {
+   "step": "before: EMI",
+   "question": "Does Tarang offer EMI payments?",
+   "answer": "I can't find this in the documents.",
+   "ok": true
+  },
+  {
+   "step": "sync report",
+   "report": {
+    "added": [
+     "policies/emi-policy.md"
+    ],
+    "changed": [
+     "policies/cod-policy.md"
+    ],
+    "deleted": [
+     "policies/gift-and-bulk-policy.md"
+    ],
+    "unchanged": 42,
+    "chunks_written": 2,
+    "chunks_removed": 4,
+    "skipped": [],
+    "seconds": 0.1
+   },
+   "ok": true
+  },
+  {
+   "step": "after: COD fee changed",
+   "question": "What is the COD fee?",
+   "answer": "The COD fee is Rs 75 per order [1]. The courier rate card lists separate cash-on-delivery fees charged by couriers, which are different from this policy fee [2][3].",
+   "ok": true
+  },
+  {
+   "step": "after: gift wrap deleted",
+   "question": "How much is gift wrapping?",
+   "answer": "I can't find this in the documents.",
+   "ok": true
+  },
+  {
+   "step": "after: EMI added",
+   "question": "Does Tarang offer EMI payments?",
+   "answer": "Yes. Tarang Threads offers no-cost EMI on orders above Rs 5,000, through Razorpay, for 3 or 6 months [1].",
+   "ok": true
+  }
+ ]
+}

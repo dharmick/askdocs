@@ -24,7 +24,21 @@ def table(index: str) -> str:
     return f"chunks_{index}"
 
 
+def docs_table(index: str) -> str:
+    """One row per indexed document: its version when it was indexed. Sync compares this with the source."""
+    return f"docs_{table(index).removeprefix('chunks_')}"
+
+
+def create_docs_table(conn, index: str, drop: bool = False) -> None:
+    d = docs_table(index)
+    if drop:
+        conn.execute(f"DROP TABLE IF EXISTS {d}")
+    conn.execute(f"""CREATE TABLE IF NOT EXISTS {d} (
+        doc_id text PRIMARY KEY, version text NOT NULL, chunks int NOT NULL, synced_at timestamptz NOT NULL DEFAULT now())""")
+
+
 def create_index_table(conn, index: str, dim: int) -> None:
+    create_docs_table(conn, index, drop=True)
     t = table(index)
     conn.execute(f"DROP TABLE IF EXISTS {t}")
     conn.execute(f"""CREATE TABLE {t} (
