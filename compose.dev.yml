@@ -1,0 +1,23 @@
+# Local Postgres with pgvector for AskDocs. Start: docker compose -f compose.dev.yml up -d --wait
+name: askdocs-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: askdocs-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: askdocs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-askdocs}
+      POSTGRES_DB: askdocs
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - askdocs_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "askdocs"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  askdocs_pg:
