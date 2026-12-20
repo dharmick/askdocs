@@ -20,6 +20,7 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `scripts/build_index.py`: build an index (`--corpus tarang|wikipedia|both --chunker fixed|recursive --index <name>`)
 - `src/askdocs/rerank.py`: `FastReranker` (cross-encoder, default `ms-marco-MiniLM-L-6-v2`) and `with_rerank(base_mode)`; eval flags `--rerank hybrid|bm25|dense --reranker <model> --k 50`
 - `src/askdocs/query.py`: `rewrite` (follow-up to standalone query, one model call), `decompose` (multi-part question to sub-questions, one model call), `pipeline` (rewrite, split, search and rerank each part, merge); `OpenRouterLlm` needs `OPENROUTER_API_KEY` in `.env` and caches calls in `.cache/llm.json` (`--no-cache` to skip). Eval flags `--rewrite --decompose`
+- `src/askdocs/ui.py`: Streamlit chat page (answers with citations, "How this was found", settings sidebar, sync buttons); `uv run streamlit run src/askdocs/ui.py`
 - `tests/`: pytest; database tests skip when Postgres is down
 - `corpus/tarang/`: invented Tarang Threads documents (committed), by folder: policies, sops, suppliers, meetings, sheets, web, hr, support, misc
 - `corpus/_notes/company-facts.md`: names and numbers that keep the corpus consistent (not ingested)

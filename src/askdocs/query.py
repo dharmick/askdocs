@@ -13,7 +13,7 @@ from typing import Protocol
 
 import httpx
 
-from askdocs.retrieve import MODES, Hit
+from askdocs.retrieve import MODES, Hit, bm25, dense, rrf
 
 CACHE = Path(__file__).resolve().parents[2] / ".cache" / "llm.json"
 
@@ -106,18 +106,29 @@ def interleave(lists: list[list[Hit]], k: int) -> list[Hit]:
 def pipeline(mode: str, reranker=None, llm: Llm | None = None, do_rewrite: bool = False,
              do_decompose: bool = False, depth: int = 50):
     """A search function: rewrite, split, search each part (rerank each part), round-robin merge, the whole question last.
-    `search.last` keeps what the last call did, for the evals and for the UI's "How this was found"."""
+    `search.last` keeps what the last call did (query, sub-questions, top 10 of each stage for the whole question), for the evals and for the UI's "How this was found"."""
 
-    def one(conn, emb, query, index, k):
-        hits = MODES[mode](conn, emb, query, index, depth)
-        return reranker.rerank(query, hits, k) if reranker else hits[:k]
+    def one(conn, emb, query, index, k, record=False):
+        stages = search.last["stages"] if record else None
+        if record and mode == "hybrid":  # same as MODES["hybrid"], but keeps each stage's top 10 for the UI
+            d, b = dense(conn, emb, query, index, depth), bm25(conn, emb, query, index, depth)
+            hits = rrf([d, b], depth)
+            stages.update({"dense": d[:10], "bm25": b[:10], "fusion": hits[:10]})
+        else:
+            hits = MODES[mode](conn, emb, query, index, depth)
+            if record:
+                stages[mode] = hits[:10]
+        out = reranker.rerank(query, hits, k) if reranker else hits[:k]
+        if record and reranker:
+            stages["rerank"] = out[:10]
+        return out
 
     def search(conn, emb, question, index, k=10, history=""):
         q = rewrite(llm, question, history) if do_rewrite else question
         subs = decompose(llm, q) if do_decompose else [q]
-        whole = one(conn, emb, q, index, depth)
         split = len(subs) > 1
-        search.last = {"query": q, "sub_questions": subs if split else []}
+        search.last = {"query": q, "sub_questions": subs if split else [], "stages": {}}
+        whole = one(conn, emb, q, index, depth, record=True)  # stages describe the whole-question search
         if not split:
             return whole[:k]
         return interleave([one(conn, emb, s, index, depth) for s in subs] + [whole], k)
