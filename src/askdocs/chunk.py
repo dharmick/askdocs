@@ -2,7 +2,9 @@
 
 fixed: cut every `size` characters with `overlap`, ignoring structure. The baseline.
 recursive: prefer to cut at paragraph, then line, then sentence, then word boundaries.
-Both keep the Block's metadata and add the source name and a running chunk number.
+hierarchical: recursive parents (`size`) cut into small children (a third of `size`). Children are embedded and
+searched; the parent text rides along in meta and is what a search returns (see retrieve.lift).
+All keep the Block's metadata and add the source name and a running chunk number.
 """
 from dataclasses import dataclass, field
 
@@ -39,4 +41,16 @@ def recursive(doc_id: str, blocks: list[Block], size: int = 1000, overlap: int =
     return out
 
 
-CHUNKERS = {"fixed": fixed, "recursive": recursive}
+def hierarchical(doc_id: str, blocks: list[Block], size: int = 1000, overlap: int = 150) -> list[Chunk]:
+    """Small children for matching, the parent (a normal recursive chunk) for reading and reranking."""
+    child_size = max(size // 3, 100)
+    sp = RecursiveCharacterTextSplitter(chunk_size=child_size, chunk_overlap=min(overlap // 3, child_size // 4),
+                                        separators=["\n\n", "\n", ". ", " ", ""])
+    out = []
+    for p in recursive(doc_id, blocks, size, overlap):
+        for t in sp.split_text(p.text):
+            out.append(Chunk(doc_id, len(out), t, {**p.meta, "parent": p.text, "parent_ord": p.ord}))
+    return out
+
+
+CHUNKERS = {"fixed": fixed, "recursive": recursive, "hierarchical": hierarchical}

@@ -79,3 +79,18 @@ def test_pdf_ligatures_are_normalised():
 
 def test_nul_bytes_removed():
     assert parse("a.md", b"ab\x00cd")[0].text == "abcd"
+
+
+def test_hierarchical_children_are_small_and_carry_their_parent():
+    from askdocs.chunk import hierarchical
+    from askdocs.parse import Block
+    from askdocs.retrieve import Hit, lift
+    text = "\n\n".join(f"Paragraph {i}. " + "word " * 60 for i in range(12))
+    kids = hierarchical("d", [Block(text, {})], 1000, 150)
+    assert kids and all(len(k.text) <= 340 for k in kids)
+    assert all(k.meta["parent"] and len(k.meta["parent"]) <= 1000 for k in kids)
+    same_parent = [k for k in kids if k.meta["parent_ord"] == kids[0].meta["parent_ord"]]
+    assert len(same_parent) > 1
+    hits = [Hit("d", k.ord, k.text, k.meta, 1.0) for k in same_parent]
+    up = lift(hits, 10)
+    assert len(up) == 1 and up[0].text == kids[0].meta["parent"] and "parent" not in up[0].meta

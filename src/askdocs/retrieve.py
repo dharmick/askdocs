@@ -14,12 +14,30 @@ class Hit:
     score: float  # higher is better
 
 
+def lift(hits: list[Hit], k: int) -> list[Hit]:
+    """Hierarchical indexes: swap each matched child for its parent, keep the best child per parent, cut to k.
+    Other indexes pass through unchanged."""
+    out, seen = [], set()
+    for h in hits:
+        if "parent" in h.meta:
+            key = (h.doc_id, h.meta["parent_ord"])
+            if key in seen:
+                continue
+            seen.add(key)
+            h = Hit(h.doc_id, h.meta["parent_ord"], h.meta["parent"], {x: v for x, v in h.meta.items() if x not in ("parent", "parent_ord")}, h.score)
+        out.append(h)
+    return out[:k]
+
+
+FETCH_MORE = 4  # children fetched per wanted result: several children often share one parent
+
+
 def dense(conn, embedder: Embedder, query: str, index: str, k: int = 10) -> list[Hit]:
     q = embedder.embed_query(query)
     rows = conn.execute(
         f"SELECT doc_id, ord, text, meta, 1 - (embedding <=> %s::vector) AS score FROM {db.table(index)} "
-        "ORDER BY embedding <=> %s::vector LIMIT %s", (q, q, k)).fetchall()
-    return [Hit(*r) for r in rows]
+        "ORDER BY embedding <=> %s::vector LIMIT %s", (q, q, k * FETCH_MORE)).fetchall()
+    return lift([Hit(*r) for r in rows], k)
 
 
 # ---- BM25 (keyword search), own implementation -------------------------------------------------
@@ -73,7 +91,7 @@ def _bm25_for(conn, index: str) -> BM25:
 
 
 def bm25(conn, embedder, query: str, index: str, k: int = 10) -> list[Hit]:
-    return _bm25_for(conn, index).search(query, k)
+    return lift(_bm25_for(conn, index).search(query, k * FETCH_MORE), k)
 
 
 def rrf(rankings: list[list[Hit]], k: int = 10, c: int = 60) -> list[Hit]:
