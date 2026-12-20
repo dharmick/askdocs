@@ -13,7 +13,7 @@ CORPUS = Path(__file__).resolve().parents[1] / "corpus" / "tarang"
 def test_folder_source_lists_all_and_skips_notes():
     refs = FolderSource(CORPUS.parent).list()
     ids = {r.id for r in refs}
-    assert "tarang/policies/shipping-policy.md" in ids
+    assert "tarang/policies/shipping-policy.pdf" in ids
     assert not any("_notes" in i for i in ids)
     assert all(len(r.version) == 64 for r in refs)
 
