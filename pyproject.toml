@@ -6,7 +6,9 @@ authors = [
     { name = "dharmik", email = "25223238+dharmick@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+]
 
 [project.scripts]
 askdocs = "askdocs:main"
