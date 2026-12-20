@@ -79,3 +79,10 @@ def list_indexes(conn) -> list[dict]:
         out.append({"name": name, "folder": folder, "chunker": chunker, "size": size, "overlap": overlap, "model": model,
                     "dim": dim, "documents": docs, "chunks": int(chunks), "last_synced": last})
     return out
+
+
+def drop_index(conn, name: str) -> None:
+    """Remove an index: its chunk table, its document-version table and its registry row. The source documents are not touched."""
+    conn.execute(f"DROP TABLE IF EXISTS {table(name)}")
+    conn.execute(f"DROP TABLE IF EXISTS {docs_table(name)}")
+    conn.execute("DELETE FROM indexes WHERE name = %s", (name,))

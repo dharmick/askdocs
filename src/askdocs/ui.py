@@ -1,6 +1,7 @@
 """AskDocs web page (Streamlit). Run:  uv run streamlit run src/askdocs/ui.py
 
-Two pages: "Index" (pick a folder, embed it, see what is indexed, keep it in sync) and "Chat" (ask questions about an index).
+The sidebar lists the indexes and a "New index" page (pick a folder, embed it). Each index has its own page with two tabs:
+"Overview" (what is indexed, sync, rebuild, delete) and "Chat" (ask questions about that index).
 Streamlit reruns this whole file on every click or message. Two things keep that cheap and correct:
 - st.session_state keeps the chat messages between reruns;
 - st.cache_resource loads the models once.
@@ -86,7 +87,7 @@ def folder_label(entry: dict) -> str:
     return "Tarang documents + Wikipedia (project data)" if entry["folder"] == LEGACY else entry["folder"]
 
 
-# ---- Index page ------------------------------------------------------------------------------
+# ---- New index page and index pages ------------------------------------------------------------------------------
 def browse_folder():
     """macOS folder picker (the page runs on your own Mac). Falls back to typing the path."""
     r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt "Choose the folder with your documents")'],
@@ -105,12 +106,26 @@ def scan(folder: str):
     return {"path": p, "files": len(files), "supported": ok, "by_type": ext}
 
 
-def index_page():
-    st.title("Index")
+def run_build(conn, source, name: str, chunker: str, size: int, overlap: int, folder: str) -> dict:
+    """Build (or rebuild) an index with a progress bar, and record it in the registry."""
+    bar = st.progress(0.0, text="Starting...")
+
+    def progress(stage, done, total):
+        reading = stage.startswith("Reading")
+        frac = (done / max(total, 1)) * (0.1 if reading else 0.9) + (0 if reading else 0.1)
+        bar.progress(min(frac, 1.0), text=f"{stage}: {done} of {total}")
+
+    t0 = time.perf_counter()
+    rep = build_index(conn, source, name, chunker, get_embedder(), size, overlap, progress=progress)
+    db.register_index(conn, name, folder, chunker, size, overlap)
+    bar.progress(1.0, text="Done")
+    return rep | {"folder": folder, "seconds": round(time.perf_counter() - t0, 1)}
+
+
+def new_index_page():
+    st.title("New index")
     conn = get_conn()
     st.caption("Embed a folder of documents so you can chat with it. Supported: " + ", ".join(sorted(PARSERS)) + ".")
-
-    st.subheader("Add a folder")
     c1, c2 = st.columns([6, 1], vertical_alignment="bottom")
     folder = c1.text_input("Folder", key="folder_input", placeholder="/Users/you/Documents/company-docs")
     if sys.platform == "darwin":
@@ -118,84 +133,88 @@ def index_page():
     info = scan(folder)
     if folder.strip() and info is None:
         st.warning("That folder does not exist.")
-    elif info:
-        types = ", ".join(f"{n} {e}" for e, n in info["by_type"].most_common())
-        st.info(f"{info['files']} files found ({types}). {info['supported']} can be read; "
-                f"{info['files'] - info['supported']} will be skipped.")
-        o1, o2 = st.columns(2)
-        chunker = o1.selectbox("Chunking", ["recursive", "fixed", "hierarchical"],
+    if not info:
+        return
+    types = ", ".join(f"{n} {e}" for e, n in info["by_type"].most_common())
+    st.info(f"{info['files']} files found ({types}). {info['supported']} can be read; "
+            f"{info['files'] - info['supported']} will be skipped.")
+    default_name = "".join(ch if ch.isalnum() else "_" for ch in info["path"].name.lower()).strip("_")
+    with st.expander("Advanced: chunking, name, sizes"):
+        chunker = st.selectbox("Chunking", ["recursive", "fixed", "hierarchical"],
                                help="Recursive (cut at paragraph, line, sentence) is the default. Hierarchical makes about "
                                     "3 times as many chunks and was not clearly better in the evals.")
-        default_name = "".join(ch if ch.isalnum() else "_" for ch in info["path"].name.lower()).strip("_")
-        name = o2.text_input("Index name", f"{default_name}_{chunker}_bge_small", help="Letters, digits and underscore.")
-        with st.expander("Advanced"):
-            size = st.number_input("Chunk size (characters)", 200, 4000, 1000, 100)
-            overlap = st.number_input("Overlap (characters)", 0, 1000, 150, 50)
-            st.caption("Embedding model: BAAI/bge-small-en-v1.5, runs on this computer.")
-        exists = name in {i["name"] for i in db.list_indexes(conn)}
-        try:
-            db.table(name)
-            valid = True
-        except ValueError:
-            valid = False
-            st.error("Index name: use lowercase letters, digits and underscore only.")
-        if exists:
-            st.warning("An index with this name exists. Building replaces it.")
-        if st.button("Rebuild index" if exists else "Build index", type="primary",
-                     disabled=not (valid and info["supported"])):
-            bar = st.progress(0.0, text="Starting...")
+        name = st.text_input("Index name", f"{default_name}_{chunker}_bge_small", help="Lowercase letters, digits and underscore.")
+        size = st.number_input("Chunk size (characters)", 200, 4000, 1000, 100)
+        overlap = st.number_input("Overlap (characters)", 0, 1000, 150, 50)
+        st.caption("Embedding model: BAAI/bge-small-en-v1.5, runs on this computer. It is the same for every index.")
+    exists = name in {i["name"] for i in db.list_indexes(conn)}
+    try:
+        db.table(name)
+        valid = True
+    except ValueError:
+        valid = False
+        st.error("Index name: use lowercase letters, digits and underscore only.")
+    if exists:
+        st.warning(f"An index called `{name}` already exists. Open it in the sidebar to sync or rebuild it, "
+                   "or change the name above (Advanced) to build a second one.")
+    if st.button("Build index", type="primary", disabled=not (valid and info["supported"] and not exists)):
+        st.session_state["build_result"] = run_build(conn, FolderSource(info["path"]), name, chunker, int(size), int(overlap),
+                                                     str(info["path"]))
+        st.session_state["goto"] = name
+        st.rerun()
 
-            def progress(stage, done, total):
-                frac = (done / max(total, 1)) * (0.1 if stage.startswith("Reading") else 0.9) + (0 if stage.startswith("Reading") else 0.1)
-                bar.progress(min(frac, 1.0), text=f"{stage}: {done} of {total}")
 
-            t0 = time.perf_counter()
-            rep = build_index(conn, FolderSource(info["path"]), name, chunker, get_embedder(), int(size), int(overlap),
-                              progress=progress)
-            db.register_index(conn, name, str(info["path"]), chunker, int(size), int(overlap))
-            bar.progress(1.0, text="Done")
-            st.session_state["build_result"] = rep | {"folder": str(info["path"]), "seconds": round(time.perf_counter() - t0, 1)}
+@st.dialog("Delete this index?")
+def confirm_delete(name: str):
+    st.write(f"This removes the index `{name}` (its chunks and its record). Your original documents are not touched. "
+             "You can build the index again from the folder.")
+    c1, c2 = st.columns(2)
+    if c1.button("Delete", type="primary", width="stretch"):
+        db.drop_index(get_conn(), name)
+        st.session_state.get("messages", {}).pop(name, None)
+        st.rerun()
+    if c2.button("Cancel", width="stretch"):
+        st.rerun()
 
+
+def overview_tab(conn, entry: dict):
+    name = entry["name"]
     r = st.session_state.get("build_result")
-    if r:
-        st.success(f"Index `{r['index']}` is ready: {r['documents']} documents, {r['chunks']} chunks, "
-                   f"from {r['folder']} ({r['chunker']} chunking, {r['seconds']} s).")
+    if r and r["index"] == name:
+        st.success(f"Built: {r['documents']} documents, {r['chunks']} chunks, {r['seconds']} s.")
         if r["skipped"]:
             st.warning(f"{len(r['skipped'])} files could not be read and were skipped: " + ", ".join(r["skipped"][:10]))
+    m = st.columns(3)
+    m[0].metric("Documents", entry["documents"])
+    m[1].metric("Chunks", entry["chunks"])
+    m[2].metric("Last synced", entry["last_synced"].strftime("%d %b") if entry["last_synced"] else "-")
+    st.caption(f"Folder: {folder_label(entry)} · {entry['chunker']} chunking, chunks of {entry['size']} characters with {entry['overlap']} overlap · "
+               f"embedding model {entry['model']} ({entry['dim']} numbers per chunk)")
 
-    st.subheader("Your indexes")
-    indexes = db.list_indexes(conn)
-    if not indexes:
-        st.write("Nothing is indexed yet. Choose a folder above.")
-        return
-    st.dataframe(pd.DataFrame([{"Index": i["name"], "Folder": folder_label(i), "Chunking": i["chunker"],
-                                "Documents": i["documents"], "Chunks": i["chunks"],
-                                "Last synced": i["last_synced"].strftime("%Y-%m-%d %H:%M") if i["last_synced"] else ""}
-                               for i in indexes]), hide_index=True, width="stretch")
-
-    st.subheader("Keep an index up to date")
+    st.subheader("Keep it up to date")
     st.caption("Compares the folder with the index and re-embeds only added or changed documents, and removes deleted ones. "
                "Nothing runs on a schedule.")
-    entry = next(i for i in indexes if i["name"] == st.selectbox("Index", [i["name"] for i in indexes]))
-    b1, b2, _ = st.columns([1, 1, 4])
-    check, sync = b1.button("Check changes"), b2.button("Sync now", type="primary")
+    b1, b2, _ = st.columns([2, 2, 3])
+    check, sync = b1.button("Check changes", width="stretch"), b2.button("Sync now", type="primary", width="stretch")
     if check or sync:
         with st.spinner("Syncing..." if sync else "Checking..."):
             try:
-                rep = sync_index(conn, source_for(entry), entry["name"], entry["chunker"], get_embedder(),
+                rep = sync_index(conn, source_for(entry), name, entry["chunker"], get_embedder(),
                                  entry["size"], entry["overlap"], dry_run=not sync)
-                st.session_state["sync_report"] = {"index": entry["name"], "dry_run": not sync, **rep}
+                st.session_state["sync_report"] = {"index": name, "dry_run": not sync, **rep}
             except Exception as e:  # show the reason (for example: the folder is gone) instead of a stack trace
-                st.session_state["sync_report"] = {"index": entry["name"], "error": str(e)}
+                st.session_state["sync_report"] = {"index": name, "error": str(e)}
+        if sync and "error" not in st.session_state["sync_report"]:
+            entry = next(i for i in db.list_indexes(conn) if i["name"] == name)
     rep = st.session_state.get("sync_report")
-    if rep:
+    if rep and rep["index"] == name:
         if "error" in rep:
             st.error(rep["error"])
         else:
-            st.markdown(f"**{'Would change' if rep['dry_run'] else 'Synced'}** `{rep['index']}`")
-            m = st.columns(4)
-            m[0].metric("Added", len(rep["added"])); m[1].metric("Changed", len(rep["changed"]))
-            m[2].metric("Deleted", len(rep["deleted"])); m[3].metric("Unchanged", rep["unchanged"])
+            st.markdown(f"**{'Would change' if rep['dry_run'] else 'Synced'}**")
+            c = st.columns(4)
+            c[0].metric("Added", len(rep["added"])); c[1].metric("Changed", len(rep["changed"]))
+            c[2].metric("Deleted", len(rep["deleted"])); c[3].metric("Unchanged", rep["unchanged"])
             if not rep["dry_run"]:
                 st.caption(f"{rep['chunks_written']} chunks written, {rep['chunks_removed']} removed, {rep['seconds']} s")
             names = rep["added"] + rep["changed"] + rep["deleted"]
@@ -204,15 +223,40 @@ def index_page():
             if rep.get("skipped"):
                 st.warning("Could not read: " + ", ".join(rep["skipped"]))
 
-    with st.expander(f"Documents in {entry['name']}"):
-        rows = conn.execute(f"SELECT doc_id, chunks, synced_at FROM {db.docs_table(entry['name'])} ORDER BY doc_id").fetchall()
-        st.dataframe(pd.DataFrame(rows, columns=["Document", "Chunks", "Indexed at"]), hide_index=True, width="stretch")
+    st.subheader("Documents")
+    rows = conn.execute(f"SELECT doc_id, chunks, synced_at FROM {db.docs_table(name)} ORDER BY doc_id").fetchall()
+    st.dataframe(pd.DataFrame(rows, columns=["Document", "Chunks", "Indexed at"]), hide_index=True, width="stretch")
+
+    st.subheader("Rebuild or delete")
+    st.caption("Rebuild embeds every document again from scratch (use Sync for ordinary changes). "
+               "Delete removes the index only, never your documents.")
+    d1, d2, _ = st.columns([2, 2, 3])
+    if d1.button("Rebuild from scratch", width="stretch"):
+        st.session_state["build_result"] = run_build(conn, source_for(entry), name, entry["chunker"], entry["size"],
+                                                     entry["overlap"], entry["folder"])
+        st.rerun()
+    if d2.button("Delete index", width="stretch"):
+        confirm_delete(name)
 
 
-# ---- Chat page -------------------------------------------------------------------------------
-def history_text() -> str:
+def index_page(name: str):
+    conn = get_conn()
+    entry = next((i for i in db.list_indexes(conn) if i["name"] == name), None)
+    if entry is None:
+        st.warning("This index no longer exists.")
+        return
+    st.header(name)
+    tab_over, tab_chat = st.tabs(["Overview", "Chat"])
+    with tab_over:
+        overview_tab(conn, entry)
+    with tab_chat:
+        chat_tab(entry)
+
+
+# ---- Chat tab -------------------------------------------------------------------------------
+def history_text(messages: list) -> str:
     pairs, q = [], None
-    for m in st.session_state.messages:
+    for m in messages:
         if m["role"] == "user":
             q = m["text"]
         elif q is not None and not m.get("error"):
@@ -224,11 +268,10 @@ def hit_row(rank: int, h, n: int = 160) -> dict:
     return {"#": rank, "document": h.doc_id, "chunk": h.ord, "score": round(h.score, 4), "text": h.text[:n].replace("\n", " ")}
 
 
-def run_question(question: str, cfg: dict) -> dict:
+def run_question(question: str, cfg: dict, history: str) -> dict:
     llm = OpenRouterLlm(cfg["llm"], max_tokens=1000)  # reasoning tokens count against this limit; 400 cut answers short
     reranker = get_reranker(cfg["reranker"]) if cfg["reranker"] else None
     search = pipeline(cfg["mode"], reranker, llm, cfg["rewrite"], cfg["decompose"])
-    history = history_text()
     t0 = time.perf_counter()
     hits = search(get_conn(), get_embedder(), question, cfg["index"], cfg["k"], history=history)
     t1 = time.perf_counter()
@@ -319,44 +362,38 @@ def show_assistant(m: dict):
 CHAT_HEIGHT = 520  # pixels; Streamlit cannot fill "the rest of the screen", so the message box has a fixed height
 
 
-def chat_settings(indexes: list[dict]) -> dict:
-    st.subheader("Settings")
-    index = st.selectbox("Index", [i["name"] for i in indexes], help="Which embedded folder to ask about.")
-    mode = st.selectbox("Retrieval mode", ["hybrid", "dense", "bm25"])
-    rr = st.selectbox("Reranker", list(RERANKERS), index=1)
-    rewrite = st.toggle("Rewrite follow-up questions", value=True)
-    decompose = st.toggle("Split multi-part questions", value=True)
+def chat_settings(name: str, messages: list) -> dict:
+    st.markdown("**Settings**")
     k = st.slider("Chunks sent to the model", 3, 10, 5)
-    llm = st.text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
+    with st.expander("Advanced retrieval"):
+        mode = st.selectbox("Retrieval mode", ["hybrid", "dense", "bm25"],
+                            help="hybrid = meaning search plus keyword search combined (best in the evals); dense = meaning only; bm25 = keywords only.")
+        rr = st.selectbox("Reranker", list(RERANKERS), index=1, help="Re-reads the top results and puts the best first.")
+        rewrite = st.toggle("Rewrite follow-up questions", value=True)
+        decompose = st.toggle("Split multi-part questions", value=True)
+        llm = st.text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
     if st.button("Clear chat"):
-        st.session_state.messages = []
+        messages.clear()
         st.rerun()
-    return {"index": index, "mode": mode, "reranker": RERANKERS[rr], "rewrite": rewrite, "decompose": decompose, "k": k, "llm": llm}
+    return {"index": name, "mode": mode, "reranker": RERANKERS[rr], "rewrite": rewrite, "decompose": decompose, "k": k, "llm": llm}
 
 
-def chat_page():
-    indexes = db.list_indexes(get_conn())
-    if not indexes:
-        st.title("AskDocs")
-        st.info("Nothing is indexed yet. Open the Index page and choose a folder first.")
-        return
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-    left, right = st.columns([3, 1], gap="large")
+def chat_tab(entry: dict):
+    name = entry["name"]
+    messages = st.session_state.setdefault("messages", {}).setdefault(name, [])  # one chat per index
+    left, right = st.columns([5, 2], gap="large")
     with right:
-        cfg = chat_settings(indexes)
-    entry = next(i for i in indexes if i["name"] == cfg["index"])
+        cfg = chat_settings(name, messages)
     with left:
-        st.subheader("AskDocs")
-        st.caption(f"Asking {entry['documents']} documents from {folder_label(entry)}. "
+        st.caption(f"Asking {entry['documents']} documents ({entry['chunker']} chunks). "
                    "Answers cite their sources, or say the documents do not contain the answer.")
         if not os.environ.get("OPENROUTER_API_KEY"):
             st.error("OPENROUTER_API_KEY is missing. Put it in .env and restart the page.")
-            st.stop()
+            return
         box = st.container(height=CHAT_HEIGHT, border=True)  # the messages scroll inside this box; the input stays below it
         q = st.chat_input("Ask a question about your documents")
     with box:
-        for m in st.session_state.messages:
+        for m in messages:
             with st.chat_message(m["role"]):
                 if m["role"] == "user":
                     st.markdown(m["text"])
@@ -369,20 +406,35 @@ def chat_page():
             with st.chat_message("assistant"):
                 with st.spinner("Searching and answering..."):
                     try:
-                        m = run_question(q, cfg) | {"asked": q}
+                        m = run_question(q, cfg, history_text(messages)) | {"asked": q}
                     except Exception as e:
                         m = {"role": "assistant", "text": f"Something failed: {e}", "error": True}
-                m["id"] = len(st.session_state.messages) + 1
+                m["id"] = len(messages) + 1
                 show_assistant(m)
-            st.session_state.messages += [user, m]
+            messages += [user, m]
+
+
+def index_page_for(name: str):
+    def page():
+        index_page(name)
+    return page
 
 
 def main():
     st.set_page_config(page_title="AskDocs", layout="wide")
-    has_index = bool(db.list_indexes(get_conn()))
-    pg = st.navigation([st.Page(chat_page, title="Chat", url_path="chat", default=has_index),
-                        st.Page(index_page, title="Index", url_path="index", default=not has_index)], position="sidebar")
-    pg.run()
+    indexes = db.list_indexes(get_conn())
+    new = st.Page(new_index_page, title="New index", icon=":material/add:", url_path="new", default=not indexes)
+    pages = {i["name"]: st.Page(index_page_for(i["name"]), title=i["name"], icon=":material/folder:", url_path=i["name"],
+                                default=(n == 0)) for n, i in enumerate(indexes)}
+    if indexes:
+        nav = st.navigation({"": [new], "Indexes": list(pages.values())}, position="sidebar")
+    else:
+        st.sidebar.caption("No indexes yet.")
+        nav = st.navigation([new], position="sidebar")
+    goto = st.session_state.pop("goto", None)
+    if goto in pages:
+        st.switch_page(pages[goto])
+    nav.run()
 
 
 main()
