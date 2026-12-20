@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "RAG over company documents with measured answer quality"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=2.23.0",
     "beautifulsoup4>=4.15.0",
     "fastembed>=0.10.0",
     "httpx>=0.29.0",

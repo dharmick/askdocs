@@ -79,7 +79,8 @@ def main():
     ap.add_argument("--reranker", default="Xenova/ms-marco-MiniLM-L-6-v2")
     ap.add_argument("--rewrite", action="store_true", help="rewrite follow-ups from history (also scores the vague cases)")
     ap.add_argument("--decompose", action="store_true", help="split multi-part questions into sub-questions")
-    ap.add_argument("--llm", default="claude-haiku-5-5")
+    ap.add_argument("--llm", default="anthropic/claude-haiku-5.5", help="OpenRouter model id")
+    ap.add_argument("--no-cache", action="store_true", help="ask the model fresh every time")
     ap.add_argument("--k", type=int, default=10, help="results kept per question (50 shows candidate recall)")
     ap.add_argument("--model", default="BAAI/bge-small-en-v1.5"); ap.add_argument("--dim", type=int, default=384)
     a = ap.parse_args()
@@ -92,8 +93,8 @@ def main():
         rr = FastReranker(a.reranker)
         search = with_rerank(a.rerank, rr)
     if a.rewrite or a.decompose:
-        from askdocs.query import AnthropicLlm, pipeline
-        search = pipeline(a.rerank or a.mode, rr, AnthropicLlm(a.llm), a.rewrite, a.decompose)
+        from askdocs.query import OpenRouterLlm, pipeline
+        search = pipeline(a.rerank or a.mode, rr, OpenRouterLlm(a.llm, cache=not a.no_cache), a.rewrite, a.decompose)
     rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=search, k=a.k,
                include_vague=a.rewrite)
     summ = summarize(rows)

@@ -2,7 +2,7 @@
 into sub-questions, and the search function that ties these to retrieval and reranking.
 
 Two model calls, no chat memory: the caller passes the last turns as plain text ("Q: ... A: ...").
-Calls are cached on disk (`.cache/llm.json`, gitignored) so an eval rerun costs nothing and gives the same text.
+Calls go through OpenRouter and are cached on disk by default (`.cache/llm.json`, gitignored): an eval rerun then costs nothing and changes in score come from retrieval, not from model wording. `cache=False` turns it off.
 """
 import hashlib
 import json
@@ -10,6 +10,8 @@ import os
 import re
 from pathlib import Path
 from typing import Protocol
+
+import httpx
 
 from askdocs.retrieve import MODES, Hit, rrf
 
@@ -32,31 +34,33 @@ class Llm(Protocol):
     def __call__(self, system: str, user: str) -> str: ...
 
 
-class AnthropicLlm:
-    """One short model call. Needs ANTHROPIC_API_KEY in the environment or .env."""
+class OpenRouterLlm:
+    """One short model call through OpenRouter (OpenAI-style API). Needs OPENROUTER_API_KEY in the environment or .env.
+    cache=False asks the model fresh every time."""
 
-    def __init__(self, model: str = "claude-haiku-5-5", max_tokens: int = 300):
-        self.model, self.max_tokens = model, max_tokens
-        self.cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    URL = "https://openrouter.ai/api/v1/chat/completions"
+
+    def __init__(self, model: str = "anthropic/claude-haiku-5.5", max_tokens: int = 300, cache: bool = True):
+        self.model, self.max_tokens, self.use_cache = model, max_tokens, cache
+        self.cache = json.loads(CACHE.read_text()) if cache and CACHE.exists() else {}
         self.calls = 0
-        self._client = None
 
     def __call__(self, system: str, user: str) -> str:
         key = hashlib.sha256(json.dumps([self.model, system, user]).encode()).hexdigest()
         if key not in self.cache:
-            if self._client is None:
-                from dotenv import load_dotenv
-                load_dotenv()
-                if not os.environ.get("ANTHROPIC_API_KEY"):
-                    raise RuntimeError("ANTHROPIC_API_KEY is not set (put it in .env)")
-                import anthropic
-                self._client = anthropic.Anthropic()
-            r = self._client.messages.create(model=self.model, max_tokens=self.max_tokens, temperature=0,
-                                             system=system, messages=[{"role": "user", "content": user}])
-            self.cache[key] = r.content[0].text.strip()
+            from dotenv import load_dotenv
+            load_dotenv()
+            if not os.environ.get("OPENROUTER_API_KEY"):
+                raise RuntimeError("OPENROUTER_API_KEY is not set (put it in .env)")
+            r = httpx.post(self.URL, timeout=60, headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+                           json={"model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
+                                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+            r.raise_for_status()
+            self.cache[key] = r.json()["choices"][0]["message"]["content"].strip()
             self.calls += 1
-            CACHE.parent.mkdir(exist_ok=True)
-            CACHE.write_text(json.dumps(self.cache, indent=0))
+            if self.use_cache:
+                CACHE.parent.mkdir(exist_ok=True)
+                CACHE.write_text(json.dumps(self.cache, indent=0))
         return self.cache[key]
 
 
