@@ -359,59 +359,64 @@ def show_assistant(m: dict):
             st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
-CHAT_HEIGHT = 520  # pixels; Streamlit cannot fill "the rest of the screen", so the message box has a fixed height
+# The chat input lives inside a tab, where Streamlit does not pin it to the screen bottom, so pin it with CSS.
+PIN_INPUT_CSS = """<style>
+[data-testid="stChatInput"] {position: fixed; bottom: 1.2rem; z-index: 100; width: min(46rem, calc(100vw - 22rem));
+  left: calc(50% + 10rem); transform: translateX(-50%); box-shadow: 0 0 20px 12px var(--background-color, white);}
+[data-testid="stMainBlockContainer"] {padding-bottom: 7rem;}
+</style>"""
+SCROLL_DOWN = """<script>const m = parent.document.querySelector('[data-testid="stMain"]'); if (m) m.scrollTo(0, m.scrollHeight);</script>"""
 
 
-def chat_settings(name: str, messages: list) -> dict:
-    st.markdown("**Settings**")
-    k = st.slider("Chunks sent to the model", 3, 10, 5)
-    with st.expander("Advanced retrieval"):
-        mode = st.selectbox("Retrieval mode", ["hybrid", "dense", "bm25"],
-                            help="hybrid = meaning search plus keyword search combined (best in the evals); dense = meaning only; bm25 = keywords only.")
-        rr = st.selectbox("Reranker", list(RERANKERS), index=1, help="Re-reads the top results and puts the best first.")
-        rewrite = st.toggle("Rewrite follow-up questions", value=True)
-        decompose = st.toggle("Split multi-part questions", value=True)
-        llm = st.text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
-    if st.button("Clear chat"):
-        messages.clear()
-        st.rerun()
-    return {"index": name, "mode": mode, "reranker": RERANKERS[rr], "rewrite": rewrite, "decompose": decompose, "k": k, "llm": llm}
+def chat_settings(messages: list) -> dict:
+    with st.container(border=True):
+        c = st.columns([2, 3, 2, 3])
+        mode = c[0].selectbox("Retrieval mode", ["hybrid", "dense", "bm25"],
+                              help="hybrid = meaning search plus keyword search combined (best in the evals); dense = meaning only; bm25 = keywords only.")
+        rr = c[1].selectbox("Reranker", list(RERANKERS), index=1, help="Re-reads the top results and puts the best first.")
+        k = c[2].slider("Chunks sent to the model", 3, 10, 5)
+        llm = c[3].text_input("Model (OpenRouter id)", "anthropic/claude-haiku-5.5")
+        d = st.columns([3, 3, 2], vertical_alignment="center")
+        rewrite = d[0].toggle("Rewrite follow-up questions", value=True)
+        decompose = d[1].toggle("Split multi-part questions", value=True)
+        if d[2].button("Clear chat", width="stretch"):
+            messages.clear()
+            st.rerun()
+    return {"mode": mode, "reranker": RERANKERS[rr], "rewrite": rewrite, "decompose": decompose, "k": k, "llm": llm}
 
 
 def chat_tab(entry: dict):
     name = entry["name"]
     messages = st.session_state.setdefault("messages", {}).setdefault(name, [])  # one chat per index
-    left, right = st.columns([5, 2], gap="large")
-    with right:
-        cfg = chat_settings(name, messages)
-    with left:
-        st.caption(f"Asking {entry['documents']} documents ({entry['chunker']} chunks). "
-                   "Answers cite their sources, or say the documents do not contain the answer.")
-        if not os.environ.get("OPENROUTER_API_KEY"):
-            st.error("OPENROUTER_API_KEY is missing. Put it in .env and restart the page.")
-            return
-        box = st.container(height=CHAT_HEIGHT, border=True)  # the messages scroll inside this box; the input stays below it
-        q = st.chat_input("Ask a question about your documents")
-    with box:
-        for m in messages:
-            with st.chat_message(m["role"]):
-                if m["role"] == "user":
-                    st.markdown(m["text"])
-                else:
-                    show_assistant(m)
-        if q:
-            with st.chat_message("user"):
-                st.markdown(q)
-            user = {"role": "user", "text": q}
-            with st.chat_message("assistant"):
-                with st.spinner("Searching and answering..."):
-                    try:
-                        m = run_question(q, cfg, history_text(messages)) | {"asked": q}
-                    except Exception as e:
-                        m = {"role": "assistant", "text": f"Something failed: {e}", "error": True}
-                m["id"] = len(messages) + 1
+    cfg = chat_settings(messages) | {"index": name}
+    st.caption(f"Asking {entry['documents']} documents ({entry['chunker']} chunks). "
+               "Answers cite their sources, or say the documents do not contain the answer.")
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        st.error("OPENROUTER_API_KEY is missing. Put it in .env and restart the page.")
+        return
+    st.html(PIN_INPUT_CSS)
+    for m in messages:
+        with st.chat_message(m["role"]):
+            if m["role"] == "user":
+                st.markdown(m["text"])
+            else:
                 show_assistant(m)
-            messages += [user, m]
+    q = st.chat_input("Ask a question about your documents")
+    if q:
+        with st.chat_message("user"):
+            st.markdown(q)
+        user = {"role": "user", "text": q}
+        with st.chat_message("assistant"):
+            with st.spinner("Searching and answering..."):
+                try:
+                    m = run_question(q, cfg, history_text(messages)) | {"asked": q}
+                except Exception as e:
+                    m = {"role": "assistant", "text": f"Something failed: {e}", "error": True}
+            m["id"] = len(messages) + 1
+            show_assistant(m)
+        messages += [user, m]
+    if messages and q:
+        st.iframe(SCROLL_DOWN, height=1)  # after a new answer, scroll the page to it
 
 
 def index_page_for(name: str):
