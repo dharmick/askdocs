@@ -25,11 +25,11 @@ def covers(hit: Hit, evidence: str, source_prefix: str = "") -> bool:
     return len(q & set(WORD.findall(hit.text.lower()))) >= 0.8 * len(q)
 
 
-def score_case(hits: list[Hit], evidence: list[str], prefix: str, ks=(1, 5, 10)) -> dict:
+def score_case(hits: list[Hit], evidence: list[str], prefix: str, ks=(1, 5, 10, 20, 50)) -> dict:
     # rel[i][j]: does hit i cover evidence item j
     rel = [[covers(h, e, prefix) for e in evidence] for h in hits]
     out = {}
-    for k in ks:
+    for k in [x for x in ks if x <= max(len(hits), 10)]:
         out[f"recall@{k}"] = sum(any(r[j] for r in rel[:k]) for j in range(len(evidence))) / len(evidence)
     first = next((i for i, r in enumerate(rel) if any(r)), None)
     out["mrr"] = 1 / (first + 1) if first is not None else 0.0
@@ -72,15 +72,22 @@ def main():
     ap.add_argument("--cases", default="tarang", choices=["tarang", "wikipedia", "all"])
     ap.add_argument("--prefix", default="", help="doc id prefix of the Tarang files in the index, e.g. tarang/")
     ap.add_argument("--mode", default="dense", choices=list(MODES))
+    ap.add_argument("--rerank", default="", choices=["", "dense", "bm25", "hybrid"], help="rerank the top 50 of this mode")
+    ap.add_argument("--reranker", default="Xenova/ms-marco-MiniLM-L-6-v2")
+    ap.add_argument("--k", type=int, default=10, help="results kept per question (50 shows candidate recall)")
     ap.add_argument("--model", default="BAAI/bge-small-en-v1.5"); ap.add_argument("--dim", type=int, default=384)
     a = ap.parse_args()
     from askdocs.embed import FastEmbedder
     conn, emb = db.connect(), FastEmbedder(a.model, a.dim)
     files = {"tarang": ["cases_tarang.csv"], "wikipedia": ["cases_wikipedia.csv"], "all": ["cases_tarang.csv", "cases_wikipedia.csv"]}[a.cases]
-    rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=MODES[a.mode])
+    search = MODES[a.mode]
+    if a.rerank:
+        from askdocs.rerank import FastReranker, with_rerank
+        search = with_rerank(a.rerank, FastReranker(a.reranker))
+    rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=search, k=a.k)
     summ = summarize(rows)
     out = ROOT / "evals" / "results" / f"{time.strftime('%Y%m%d-%H%M')}-{a.tag}"
-    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "model": a.model, "summary": summ}, indent=1))
+    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "rerank": a.rerank, "reranker": a.reranker if a.rerank else None, "model": a.model, "summary": summ}, indent=1))
     with out.with_suffix(".csv").open("w", newline="") as fh:
         w = csv.DictWriter(fh, rows[0].keys()); w.writeheader(); w.writerows(rows)
     for t, m in summ.items():

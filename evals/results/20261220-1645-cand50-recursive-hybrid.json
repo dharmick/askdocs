@@ -1,0 +1,69 @@
+{
+ "index": "both_recursive_bge_small",
+ "mode": "hybrid",
+ "rerank": "",
+ "reranker": null,
+ "model": "BAAI/bge-small-en-v1.5",
+ "summary": {
+  "all": {
+   "latency_ms": 45.407,
+   "recall@1": 0.383,
+   "recall@5": 0.757,
+   "recall@10": 0.846,
+   "recall@20": 0.904,
+   "recall@50": 0.956,
+   "mrr": 0.569,
+   "ndcg@10": 0.641
+  },
+  "conflict": {
+   "latency_ms": 35.3,
+   "recall@1": 0.111,
+   "recall@5": 1.0,
+   "recall@10": 1.0,
+   "recall@20": 1.0,
+   "recall@50": 1.0,
+   "mrr": 0.457,
+   "ndcg@10": 0.593
+  },
+  "injection": {
+   "latency_ms": 30.1,
+   "recall@1": 0.25,
+   "recall@5": 0.5,
+   "recall@10": 0.75,
+   "recall@20": 1.0,
+   "recall@50": 1.0,
+   "mrr": 0.379,
+   "ndcg@10": 0.447
+  },
+  "multi": {
+   "latency_ms": 42.717,
+   "recall@1": 0.125,
+   "recall@5": 0.597,
+   "recall@10": 0.764,
+   "recall@20": 0.833,
+   "recall@50": 1.0,
+   "mrr": 0.501,
+   "ndcg@10": 0.496
+  },
+  "single": {
+   "latency_ms": 49.86,
+   "recall@1": 0.5,
+   "recall@5": 0.776,
+   "recall@10": 0.845,
+   "recall@20": 0.897,
+   "recall@50": 0.931,
+   "mrr": 0.63,
+   "ndcg@10": 0.712
+  },
+  "table": {
+   "latency_ms": 34.857,
+   "recall@1": 0.286,
+   "recall@5": 0.714,
+   "recall@10": 0.857,
+   "recall@20": 0.905,
+   "recall@50": 1.0,
+   "mrr": 0.439,
+   "ndcg@10": 0.476
+  }
+ }
+}
