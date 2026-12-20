@@ -11,7 +11,11 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `src/askdocs/source.py`: `Source` interface (`list` with id and version, `read`), `FolderSource` (version is SHA-256)
 - `src/askdocs/parse.py`: md/txt, html, csv, pdf into `Block`s with heading or page (docx and xlsx dropped on purpose)
 - `src/askdocs/chunk.py`: `fixed` and `recursive` chunkers (sizes in characters)
-- `tests/`: pytest, no database needed so far
+- `src/askdocs/db.py`: connection, one `chunks_<index>` table per chunking variant (pgvector, HNSW cosine)
+- `src/askdocs/embed.py`: `Embedder` interface; `FastEmbedder` = local bge-small (model download needed once)
+- `src/askdocs/ingest.py`: `build_index` (parse, chunk, embed, store; full rebuild)
+- `src/askdocs/retrieve.py`: `dense` search (BM25, hybrid, rerank come next)
+- `tests/`: pytest; database tests skip when Postgres is down
 - `corpus/tarang/`: invented Tarang Threads documents (committed), by folder: policies, sops, suppliers, meetings, sheets, web, hr, support, misc
 - `corpus/_notes/company-facts.md`: names and numbers that keep the corpus consistent (not ingested)
 - `data/`: Wikipedia snapshot (gitignored, rebuilt by script)

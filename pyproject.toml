@@ -5,10 +5,14 @@ description = "RAG over company documents with measured answer quality"
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "fastembed>=0.10.0",
     "httpx>=0.29.0",
     "langchain-text-splitters>=1.2.0",
     "lxml>=6.2.1",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
     "pypdf>=7.4.2",
+    "python-dotenv>=1.2.4",
 ]
 
 [build-system]
