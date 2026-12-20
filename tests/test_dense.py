@@ -53,3 +53,17 @@ def test_bm25_finds_exact_code_and_rrf_merges():
     assert top[0].doc_id == "a" and all(h.doc_id != "c" or h.score == 0 for h in top[1:])
     h = lambda d: Hit(d, 0, "", {}, 0)
     assert [x.doc_id for x in rrf([[h("x"), h("y")], [h("y"), h("z")]], 3)] == ["y", "x", "z"]
+
+
+def test_rewrite_and_decompose_with_a_fake_model():
+    from askdocs.query import decompose, rewrite
+    calls = []
+
+    def llm(system, user):
+        calls.append(user)
+        return '```json\n["What is the Bagru lead time?", "What is the Chanderi price lock?"]\n```' if "split" in system or "sub-questions" in system else '"What is the price lock at Chanderi?"'
+
+    assert rewrite(llm, "and the price lock?", "") == "and the price lock?" and not calls  # no history, no call
+    assert rewrite(llm, "and the price lock?", "Q: payment terms with Chanderi? A: 50% advance") == "What is the price lock at Chanderi?"
+    assert decompose(llm, "Compare lead times and price locks")[1] == "What is the Chanderi price lock?"
+    assert decompose(lambda s, u: "not json", "Plain question") == ["Plain question"]

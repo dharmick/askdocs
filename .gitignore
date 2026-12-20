@@ -5,3 +5,4 @@ __pycache__/
 data/wikipedia/*
 !data/wikipedia/manifest.jsonl
 evals/results/*.tmp
+.cache/

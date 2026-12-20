@@ -40,25 +40,28 @@ def score_case(hits: list[Hit], evidence: list[str], prefix: str, ks=(1, 5, 10, 
     return out
 
 
-def run(conn, embedder, index: str, cases_paths: list[Path], prefix: str, search=None, k: int = 10) -> list[dict]:
+def run(conn, embedder, index: str, cases_paths: list[Path], prefix: str, search=None, k: int = 10,
+        include_vague: bool = False) -> list[dict]:
     """prefix = what the index puts before Tarang doc ids (empty for a Tarang-only index). Wikipedia evidence already carries 'wikipedia/'."""
     search = search or MODES["dense"]
     rows = []
     cases = [c for p in cases_paths for c in csv.DictReader(p.open())]
     for c in cases:
-        if c["answerable"] != "yes" or c["type"] == "vague":  # vague needs query rewriting from history
+        if c["answerable"] != "yes" or (c["type"] == "vague" and not include_vague):  # vague needs rewriting from history
             continue
         ev = c["evidence"].split(" || ")
         t0 = time.perf_counter()
-        hits = search(conn, embedder, c["question"], index, k)
+        hits = search(conn, embedder, c["question"], index, k, **({"history": c["history"]} if getattr(search, "wants_history", False) else {}))
         ms = (time.perf_counter() - t0) * 1000
+        trace = getattr(search, "last", {})
         rows.append({"id": c["id"], "type": c["type"], "latency_ms": round(ms, 1),
-                     **score_case(hits, ev, prefix if c["corpus"] == "tarang" else "")})
+                     **score_case(hits, ev, prefix if c["corpus"] == "tarang" else ""),
+                     "query": trace.get("query", ""), "sub_questions": " | ".join(trace.get("sub_questions", []))})
     return rows
 
 
 def summarize(rows: list[dict]) -> dict:
-    keys = [k for k in rows[0] if k not in ("id", "type")]
+    keys = [k for k in rows[0] if k not in ("id", "type", "query", "sub_questions")]
     def mean(rs): return {k: round(sum(r[k] for r in rs) / len(rs), 3) for k in keys}
     by = {"all": mean(rows)}
     for t in sorted({r["type"] for r in rows}):
@@ -74,20 +77,28 @@ def main():
     ap.add_argument("--mode", default="dense", choices=list(MODES))
     ap.add_argument("--rerank", default="", choices=["", "dense", "bm25", "hybrid"], help="rerank the top 50 of this mode")
     ap.add_argument("--reranker", default="Xenova/ms-marco-MiniLM-L-6-v2")
+    ap.add_argument("--rewrite", action="store_true", help="rewrite follow-ups from history (also scores the vague cases)")
+    ap.add_argument("--decompose", action="store_true", help="split multi-part questions into sub-questions")
+    ap.add_argument("--llm", default="claude-haiku-5-5")
     ap.add_argument("--k", type=int, default=10, help="results kept per question (50 shows candidate recall)")
     ap.add_argument("--model", default="BAAI/bge-small-en-v1.5"); ap.add_argument("--dim", type=int, default=384)
     a = ap.parse_args()
     from askdocs.embed import FastEmbedder
     conn, emb = db.connect(), FastEmbedder(a.model, a.dim)
     files = {"tarang": ["cases_tarang.csv"], "wikipedia": ["cases_wikipedia.csv"], "all": ["cases_tarang.csv", "cases_wikipedia.csv"]}[a.cases]
-    search = MODES[a.mode]
+    search, rr = MODES[a.mode], None
     if a.rerank:
         from askdocs.rerank import FastReranker, with_rerank
-        search = with_rerank(a.rerank, FastReranker(a.reranker))
-    rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=search, k=a.k)
+        rr = FastReranker(a.reranker)
+        search = with_rerank(a.rerank, rr)
+    if a.rewrite or a.decompose:
+        from askdocs.query import AnthropicLlm, pipeline
+        search = pipeline(a.rerank or a.mode, rr, AnthropicLlm(a.llm), a.rewrite, a.decompose)
+    rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=search, k=a.k,
+               include_vague=a.rewrite)
     summ = summarize(rows)
     out = ROOT / "evals" / "results" / f"{time.strftime('%Y%m%d-%H%M')}-{a.tag}"
-    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "rerank": a.rerank, "reranker": a.reranker if a.rerank else None, "model": a.model, "summary": summ}, indent=1))
+    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "rerank": a.rerank, "reranker": a.reranker if a.rerank else None, "model": a.model, "rewrite": a.rewrite, "decompose": a.decompose, "llm": a.llm if (a.rewrite or a.decompose) else None, "summary": summ}, indent=1))
     with out.with_suffix(".csv").open("w", newline="") as fh:
         w = csv.DictWriter(fh, rows[0].keys()); w.writeheader(); w.writerows(rows)
     for t, m in summ.items():
