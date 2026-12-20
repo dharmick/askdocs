@@ -1,0 +1,3 @@
+[client]
+# Hide the Deploy button and the three-dot menu (rerun, settings, print, record). "auto" shows them again.
+toolbarMode = "minimal"
