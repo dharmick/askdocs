@@ -3,6 +3,7 @@
 RAG over company documents with measured quality. Scope and decisions: `~/Desktop/dharmik-os/strategy/demos/askdocs/scope.md`. Build order and log: `build-plan.md` in the same folder.
 
 ## Map
+- `LICENSE`: AGPL-3.0 (PyMuPDF is AGPL; this is a demo, swap PyMuPDF before any client use)
 - `pyproject.toml`: uv project (Python 3.12), package in `src/askdocs/`
 - `compose.dev.yml`: local Postgres with pgvector on `127.0.0.1:5435`
 - `.env.example`: variable names only
