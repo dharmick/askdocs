@@ -14,7 +14,7 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `src/askdocs/db.py`: connection, one `chunks_<index>` table per chunking variant (pgvector, HNSW cosine)
 - `src/askdocs/embed.py`: `Embedder` interface; `FastEmbedder` = local bge-small (model download needed once)
 - `src/askdocs/ingest.py`: `build_index` (parse, chunk, embed, store; full rebuild)
-- `src/askdocs/retrieve.py`: `dense`, own `BM25`, `rrf` and `hybrid` search; `MODES` maps names to them (rerank next)
+- `src/askdocs/retrieve.py`: `dense`, own `BM25`, `rrf` and `hybrid` search; `lift` swaps matched children for their parent (hierarchical index); `MODES` maps names to them
 - `src/askdocs/evalrun.py`: retrieval evals (recall@1/5/10, MRR, nDCG@10 by question type); `python -m askdocs.evalrun --index <name> --mode dense|bm25|hybrid --cases tarang|wikipedia|all`
 - `scripts/build_index.py`: build an index (`--corpus tarang|wikipedia|both --chunker fixed|recursive --index <name>`)
 - `src/askdocs/rerank.py`: `FastReranker` (cross-encoder, default `ms-marco-MiniLM-L-6-v2`) and `with_rerank(base_mode)`; eval flags `--rerank hybrid|bm25|dense --reranker <model> --k 50`
