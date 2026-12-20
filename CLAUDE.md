@@ -15,6 +15,8 @@ RAG over company documents with measured quality. Scope and decisions: `~/Deskto
 - `src/askdocs/embed.py`: `Embedder` interface; `FastEmbedder` = local bge-small (model download needed once)
 - `src/askdocs/ingest.py`: `build_index` (parse, chunk, embed, store; full rebuild)
 - `src/askdocs/retrieve.py`: `dense`, own `BM25`, `rrf` and `hybrid` search; `MODES` maps names to them (rerank next)
+- `src/askdocs/evalrun.py`: retrieval evals (recall@1/5/10, MRR, nDCG@10 by question type); `python -m askdocs.evalrun --index <name> --mode dense|bm25|hybrid --cases tarang|wikipedia|all`
+- `scripts/build_index.py`: build an index (`--corpus tarang|wikipedia|both --chunker fixed|recursive --index <name>`)
 - `tests/`: pytest; database tests skip when Postgres is down
 - `corpus/tarang/`: invented Tarang Threads documents (committed), by folder: policies, sops, suppliers, meetings, sheets, web, hr, support, misc
 - `corpus/_notes/company-facts.md`: names and numbers that keep the corpus consistent (not ingested)
