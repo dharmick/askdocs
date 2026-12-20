@@ -1,18 +1,24 @@
 [project]
 name = "askdocs"
 version = "0.1.0"
-description = "Add your description here"
-authors = [
-    { name = "dharmik", email = "25223238+dharmick@users.noreply.github.com" }
-]
+description = "RAG over company documents with measured answer quality"
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
     "httpx>=0.29.0",
+    "langchain-text-splitters>=1.2.0",
+    "lxml>=6.2.1",
+    "openpyxl>=3.1.5",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
 ]
-
-[project.scripts]
-askdocs = "askdocs:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "fpdf2>=2.9.0",
+    "pytest>=9.2.0",
+]
