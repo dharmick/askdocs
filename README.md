@@ -18,35 +18,37 @@ Status: the pipeline, the evals and the web page are built. Several things are n
 
 ## Architecture
 
+Indexing and sync (a first build is the same flow with every file counted as added):
+
 ```mermaid
 flowchart TB
-    subgraph IN["Indexing and sync"]
-        direction LR
-        F["Folder of documents<br/>(pdf, html, md, csv, txt)"] --> L["Source: list files,<br/>version = SHA-256"]
-        L --> D{"Compare with<br/>docs table"}
-        D -- "added / changed" --> P["Parse<br/>(text + page or heading)"]
-        D -- "deleted" --> X["Remove chunks"]
-        D -- "unchanged" --> S["Skip"]
-        P --> C["Chunk<br/>fixed, recursive, hierarchical"]
-        C --> E["Embed<br/>bge-small, local"]
-        E --> PG[("Postgres + pgvector<br/>chunks, docs, indexes")]
-        X --> PG
-    end
-    subgraph Q["Answering a question"]
-        direction LR
-        U["Question + last 3 turns"] --> RW["Rewrite to a<br/>standalone query<br/>(LLM)"]
-        RW --> SP["Split multi-part<br/>questions (LLM)"]
-        SP --> DE["Dense search<br/>(pgvector)"]
-        SP --> BM["BM25<br/>(in memory, from the chunk table)"]
-        DE --> RRF["Fuse with RRF<br/>top 50"]
-        BM --> RRF
-        RRF --> RR["Rerank<br/>cross-encoder"]
-        RR --> M["Merge sub-questions<br/>(round robin), top 5"]
-        M --> A["Answer with citations<br/>or refuse (LLM)"]
-        A --> UI["Web page: answer, cited sources,<br/>How this was found"]
-    end
-    PG --> DE
-    PG --> BM
+    F["Folder of documents<br/>(pdf, html, md, csv, txt)"] --> L["Source: list the files<br/>version = SHA-256 of each file"]
+    L --> D{"Compare with the<br/>documents table in Postgres"}
+    D -- "added or changed" --> P["Parse<br/>text + page or heading"]
+    D -- "deleted" --> X["Remove its chunks"]
+    D -- "unchanged" --> S["Skip"]
+    P --> C["Chunk<br/>fixed, recursive or hierarchical"]
+    C --> E["Embed<br/>bge-small, runs locally"]
+    E --> PG[("Postgres + pgvector<br/>chunks, documents, indexes")]
+    X --> PG
+```
+
+Answering a question:
+
+```mermaid
+flowchart TB
+    U["Question + last 3 turns of the chat"] --> RW["Rewrite into a standalone query<br/>(LLM)"]
+    RW --> SP["Split a multi-part question<br/>into sub-questions (LLM)"]
+    SP --> DE["Dense search<br/>pgvector, by meaning"]
+    SP --> BM["BM25<br/>by keywords, in memory"]
+    PG[("Postgres + pgvector")] -.-> DE
+    PG -.-> BM
+    DE --> RRF["Fuse the two lists<br/>RRF, top 50"]
+    BM --> RRF
+    RRF --> RR["Rerank the 50<br/>cross-encoder"]
+    RR --> M["Merge the sub-questions<br/>one best chunk each in turn, top 5"]
+    M --> A["Answer from those chunks, with citations,<br/>or refuse (LLM)"]
+    A --> UI["Web page: answer, cited sources,<br/>and How this was found"]
 ```
 
 Models: embeddings `BAAI/bge-small-en-v1.5` and the rerankers (`Xenova/ms-marco-MiniLM-L-6-v2`, `BAAI/bge-reranker-v2-m3-int8`) run locally through fastembed. The rewrite, split and answer steps use `anthropic/claude-haiku-5.5` and the judge uses `openai/gpt-6-luna`, both through OpenRouter.
