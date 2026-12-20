@@ -75,3 +75,7 @@ def test_recursive_prefers_paragraph_breaks():
 def test_pdf_ligatures_are_normalised():
     b = parse("c.pdf", (CORPUS / "sops/courier-escalation-sop.pdf").read_bytes())
     assert "\ufb01" not in b[0].text and "file the claim" in b[0].text
+
+
+def test_nul_bytes_removed():
+    assert parse("a.md", b"ab\x00cd")[0].text == "abcd"

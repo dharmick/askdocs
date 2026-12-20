@@ -23,7 +23,8 @@ def parse(name: str, data: bytes) -> list[Block]:
     fn = PARSERS.get(ext)
     if fn is None:
         raise ValueError(f"no parser for .{ext}: {name}")
-    return [b for b in fn(data) if b.text.strip()]
+    # NUL bytes (seen in PDF text) cannot be stored in a Postgres text column
+    return [Block(b.text.replace("\x00", ""), b.meta) for b in fn(data) if b.text.replace("\x00", "").strip()]
 
 
 def _md(data: bytes) -> list[Block]:

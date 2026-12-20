@@ -36,3 +36,17 @@ class FolderSource:
 
     def read(self, doc_id: str) -> bytes:
         return (self.root / doc_id).read_bytes()
+
+
+class MultiSource:
+    """Several sources in one index. Ids get the source's name as a prefix: 'tarang/policies/x.pdf'."""
+
+    def __init__(self, sources: dict[str, Source]):
+        self.sources = sources
+
+    def list(self) -> list[DocRef]:
+        return [DocRef(f"{n}/{r.id}", r.version) for n, s in self.sources.items() for r in s.list()]
+
+    def read(self, doc_id: str) -> bytes:
+        name, rest = doc_id.split("/", 1)
+        return self.sources[name].read(rest)

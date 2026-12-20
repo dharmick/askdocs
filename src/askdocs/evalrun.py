@@ -40,17 +40,20 @@ def score_case(hits: list[Hit], evidence: list[str], prefix: str, ks=(1, 5, 10))
     return out
 
 
-def run(conn, embedder, index: str, cases_path: Path, prefix: str, search=None, k: int = 10) -> list[dict]:
+def run(conn, embedder, index: str, cases_paths: list[Path], prefix: str, search=None, k: int = 10) -> list[dict]:
+    """prefix = what the index puts before Tarang doc ids (empty for a Tarang-only index). Wikipedia evidence already carries 'wikipedia/'."""
     search = search or MODES["dense"]
     rows = []
-    for c in csv.DictReader(cases_path.open()):
+    cases = [c for p in cases_paths for c in csv.DictReader(p.open())]
+    for c in cases:
         if c["answerable"] != "yes" or c["type"] == "vague":  # vague needs query rewriting from history
             continue
         ev = c["evidence"].split(" || ")
         t0 = time.perf_counter()
         hits = search(conn, embedder, c["question"], index, k)
         ms = (time.perf_counter() - t0) * 1000
-        rows.append({"id": c["id"], "type": c["type"], "latency_ms": round(ms, 1), **score_case(hits, ev, prefix)})
+        rows.append({"id": c["id"], "type": c["type"], "latency_ms": round(ms, 1),
+                     **score_case(hits, ev, prefix if c["corpus"] == "tarang" else "")})
     return rows
 
 
@@ -66,12 +69,15 @@ def summarize(rows: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", required=True); ap.add_argument("--tag", default="run")
+    ap.add_argument("--cases", default="tarang", choices=["tarang", "wikipedia", "all"])
+    ap.add_argument("--prefix", default="", help="doc id prefix of the Tarang files in the index, e.g. tarang/")
     ap.add_argument("--mode", default="dense", choices=list(MODES))
     ap.add_argument("--model", default="BAAI/bge-small-en-v1.5"); ap.add_argument("--dim", type=int, default=384)
     a = ap.parse_args()
     from askdocs.embed import FastEmbedder
     conn, emb = db.connect(), FastEmbedder(a.model, a.dim)
-    rows = run(conn, emb, a.index, ROOT / "evals" / "cases_tarang.csv", prefix="", search=MODES[a.mode])
+    files = {"tarang": ["cases_tarang.csv"], "wikipedia": ["cases_wikipedia.csv"], "all": ["cases_tarang.csv", "cases_wikipedia.csv"]}[a.cases]
+    rows = run(conn, emb, a.index, [ROOT / "evals" / f for f in files], prefix=a.prefix, search=MODES[a.mode])
     summ = summarize(rows)
     out = ROOT / "evals" / "results" / f"{time.strftime('%Y%m%d-%H%M')}-{a.tag}"
     out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "model": a.model, "summary": summ}, indent=1))

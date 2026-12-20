@@ -2,5 +2,6 @@
 .venv/
 __pycache__/
 *.egg-info/
-data/
+data/wikipedia/*
+!data/wikipedia/manifest.jsonl
 evals/results/*.tmp
