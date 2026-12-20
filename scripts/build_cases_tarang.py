@@ -3,8 +3,11 @@ Run: uv run python scripts/build_cases_tarang.py
 evidence = 'path::exact quote' items joined by ' || ' (path relative to corpus/tarang). Gold chunks are
 any chunks containing a quote, so the cases do not depend on a chunking choice.
 """
-import csv, sys
+import csv, re, sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from askdocs.parse import parse
 
 ROOT = Path(__file__).resolve().parents[1]
 CORP = ROOT / "corpus" / "tarang"
@@ -100,16 +103,36 @@ C = [
 ("vague","and the price lock?","Six months from signing, until 3 September 2026.",[CHA+"::Price lock: 6 months from signing"],"Q: What are the payment terms with Chanderi? A: 50% advance, 50% on delivery."),
 ]
 
+def norm(t):
+    return re.sub(r"\s+", " ", t).strip()
+
+def doc_text(f):
+    """Raw text for md, csv and html (evidence quotes are written against it); parsed text for pdf."""
+    data = (CORP / f).read_bytes()
+    if f.endswith(".pdf"):
+        return "\n".join(b.text for b in parse(f, data))
+    return data.decode()
+
+def resolve(f):
+    """Evidence names the original .md; a converted file keeps the stem (policies/x.md -> policies/x.pdf)."""
+    p = CORP / f
+    if p.exists(): return f
+    q = p.with_suffix(".pdf")
+    return q.relative_to(CORP).as_posix() if q.exists() else None
+
 def main():
     bad = 0
     rows = []
     for i, (t, q, a, ev, h) in enumerate(C, 1):
+        fixed_ev = []
         for e in ev:
             f, quote = e.split("::", 1)
-            p = CORP / f
-            if not p.exists() or quote not in p.read_text():
-                print(f"BAD evidence Q{i:03d}: {e}"); bad += 1
-        rows.append([f"T{i:03d}", "tarang", t, q, a, "yes" if ev else "no", " || ".join(ev), h])
+            f2 = resolve(f)
+            ok = f2 is not None and norm(quote) in norm(doc_text(f2))
+            if not ok:
+                print(f"BAD evidence T{i:03d}: {e}"); bad += 1
+            fixed_ev.append(f"{f2 or f}::{quote}")
+        rows.append([f"T{i:03d}", "tarang", t, q, a, "yes" if ev else "no", " || ".join(fixed_ev), h])
     if bad: sys.exit(1)
     out = ROOT / "evals" / "cases_tarang.csv"
     with out.open("w", newline="") as fh:

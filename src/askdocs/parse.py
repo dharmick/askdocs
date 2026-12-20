@@ -1,11 +1,12 @@
-"""Turn file bytes into text blocks with metadata (page, sheet, section heading).
+"""Turn file bytes into text blocks with metadata (page, section heading).
 
-One Block is a run of text under one heading, one PDF page, one spreadsheet sheet or one HTML section.
+One Block is a run of text under one heading or one PDF page. Formats: md, txt, html, csv, pdf (docx and xlsx left out on purpose: the project is about RAG, not file formats).
 Chunkers work on Blocks so every chunk keeps its metadata.
 """
 import csv
 import io
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from bs4 import BeautifulSoup
@@ -14,7 +15,7 @@ from bs4 import BeautifulSoup
 @dataclass
 class Block:
     text: str
-    meta: dict = field(default_factory=dict)  # heading, page, sheet
+    meta: dict = field(default_factory=dict)  # heading, page
 
 
 def parse(name: str, data: bytes) -> list[Block]:
@@ -78,36 +79,10 @@ def _rows_to_blocks(rows: list[list], meta: dict, per_block: int = 20) -> list[B
     return [Block("\n".join(lines[i:i + per_block]), dict(meta)) for i in range(0, len(lines), per_block)]
 
 
-def _xlsx(data: bytes) -> list[Block]:
-    from openpyxl import load_workbook
-    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    out = []
-    for ws in wb.worksheets:
-        rows = [["" if c is None else c for c in r] for r in ws.iter_rows(values_only=True)]
-        out += _rows_to_blocks(rows, {"sheet": ws.title})
-    return out
-
-
-def _docx(data: bytes) -> list[Block]:
-    from docx import Document
-    doc = Document(io.BytesIO(data))
-    blocks, heading, buf = [], None, []
-    def flush():
-        if buf: blocks.append(Block("\n".join(buf).strip(), {"heading": heading} if heading else {}))
-        buf.clear()
-    for p in doc.paragraphs:
-        if p.style.name.lower().startswith("heading"):
-            flush(); heading = p.text.strip()
-        if p.text.strip(): buf.append(p.text)
-    for t in doc.tables:
-        for row in t.rows: buf.append(" | ".join(c.text.strip() for c in row.cells))
-    flush()
-    return blocks
-
-
 def _pdf(data: bytes) -> list[Block]:
     from pypdf import PdfReader
-    return [Block(page.extract_text() or "", {"page": i}) for i, page in enumerate(PdfReader(io.BytesIO(data)).pages, 1)]
+    # NFKC turns ligatures such as "ﬁ" back into "fi"; otherwise searching for "file" misses "ﬁle"
+    return [Block(unicodedata.normalize("NFKC", page.extract_text() or ""), {"page": i}) for i, page in enumerate(PdfReader(io.BytesIO(data)).pages, 1)]
 
 
-PARSERS = {"md": _md, "txt": _md, "html": _html, "htm": _html, "csv": _csv, "xlsx": _xlsx, "docx": _docx, "pdf": _pdf}
+PARSERS = {"md": _md, "txt": _md, "html": _html, "htm": _html, "csv": _csv, "pdf": _pdf}

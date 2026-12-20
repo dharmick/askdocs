@@ -1,9 +1,7 @@
 import io
 from pathlib import Path
 
-from docx import Document
 from fpdf import FPDF
-from openpyxl import Workbook
 
 from askdocs.chunk import fixed, recursive
 from askdocs.parse import parse
@@ -49,22 +47,6 @@ def test_csv_rows_carry_headers():
     assert "sku: TT-KU-002; name: Mustard Chikankari Kurta; units_in_stock: 8" in blocks[0].text
 
 
-def test_xlsx_sheet_name_and_headers():
-    wb = Workbook(); ws = wb.active; ws.title = "Stock"
-    ws.append(["sku", "units"]); ws.append(["TT-1", 5])
-    buf = io.BytesIO(); wb.save(buf)
-    b = parse("s.xlsx", buf.getvalue())[0]
-    assert b.meta["sheet"] == "Stock" and "sku: TT-1; units: 5" in b.text
-
-
-def test_docx_headings_and_tables():
-    d = Document(); d.add_heading("Returns", 1); d.add_paragraph("10 days.")
-    t = d.add_table(rows=1, cols=2); t.rows[0].cells[0].text = "a"; t.rows[0].cells[1].text = "b"
-    buf = io.BytesIO(); d.save(buf)
-    b = parse("r.docx", buf.getvalue())[0]
-    assert b.meta["heading"] == "Returns" and "10 days." in b.text and "a | b" in b.text
-
-
 def test_pdf_pages():
     pdf = FPDF()
     for t in ("page one text", "page two text"):
@@ -88,3 +70,8 @@ def test_recursive_prefers_paragraph_breaks():
     text = "A" * 200 + "\n\n" + "B" * 200
     chunks = recursive("x", parse("x.md", text.encode()), size=300, overlap=0)
     assert [set(c.text.strip()) for c in chunks] == [{"A"}, {"B"}]
+
+
+def test_pdf_ligatures_are_normalised():
+    b = parse("c.pdf", (CORPUS / "sops/courier-escalation-sop.pdf").read_bytes())
+    assert "\ufb01" not in b[0].text and "file the claim" in b[0].text
