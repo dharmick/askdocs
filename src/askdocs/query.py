@@ -52,15 +52,25 @@ class OpenRouterLlm:
             load_dotenv()
             if not os.environ.get("OPENROUTER_API_KEY"):
                 raise RuntimeError("OPENROUTER_API_KEY is not set (put it in .env)")
-            r = httpx.post(self.URL, timeout=60, headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-                           json={"model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
-                                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
-            r.raise_for_status()
-            self.cache[key] = r.json()["choices"][0]["message"]["content"].strip()
+            text = ""
+            for _ in range(3):  # the API sometimes returns empty content or a transient error; retry, never cache an empty answer
+                r = httpx.post(self.URL, timeout=60, headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+                               json={"model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
+                                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+                if r.status_code >= 500 or r.status_code == 429:
+                    continue
+                r.raise_for_status()
+                text = (r.json()["choices"][0]["message"].get("content") or "").strip()
+                if text:
+                    break
+            if not text:
+                return ""
+            self.cache[key] = text
             self.calls += 1
             if self.use_cache:
                 CACHE.parent.mkdir(exist_ok=True)
-                CACHE.write_text(json.dumps(self.cache, indent=0))
+                disk = json.loads(CACHE.read_text()) if CACHE.exists() else {}  # another instance (answer vs judge) may have written
+                CACHE.write_text(json.dumps({**disk, **self.cache}, indent=0))
         return self.cache[key]
 
 
