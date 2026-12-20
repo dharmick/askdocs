@@ -44,9 +44,10 @@ def main():
     ap.add_argument("--judge-llm", default="openai/gpt-6-luna", help="a different model family from the answer model")
     ap.add_argument("--no-rewrite", action="store_true"); ap.add_argument("--no-decompose", action="store_true")
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--no-cache", action="store_true")
+    ap.add_argument("--max-tokens", type=int, default=1000, help="answer model limit; reasoning tokens count against it (400 cut answers short)")
     a = ap.parse_args()
     conn, emb = db.connect(), FastEmbedder("BAAI/bge-small-en-v1.5", 384)
-    llm = OpenRouterLlm(a.answer_llm, max_tokens=400, cache=not a.no_cache)
+    llm = OpenRouterLlm(a.answer_llm, max_tokens=a.max_tokens, cache=not a.no_cache)
     jl = OpenRouterLlm(a.judge_llm, max_tokens=800, cache=not a.no_cache)
     search = pipeline("hybrid", FastReranker(a.reranker), llm, not a.no_rewrite, not a.no_decompose)
     cases = [c for f in ("cases_tarang.csv", "cases_wikipedia.csv") for c in csv.DictReader((ROOT / "evals" / f).open())]

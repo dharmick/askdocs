@@ -20,7 +20,7 @@ def main():
     ap.add_argument("--llm", default="anthropic/claude-haiku-5.5", help="OpenRouter model id for rewrite, split and answer")
     ap.add_argument("--no-cache", action="store_true")
     a = ap.parse_args()
-    llm = OpenRouterLlm(a.llm, max_tokens=400, cache=not a.no_cache)
+    llm = OpenRouterLlm(a.llm, max_tokens=1000, cache=not a.no_cache)
     search = pipeline("hybrid", FastReranker(a.reranker), llm, True, True)
     hits = search(db.connect(), FastEmbedder("BAAI/bge-small-en-v1.5", 384), a.question, a.index, a.k, history=a.history)
     t = search.last

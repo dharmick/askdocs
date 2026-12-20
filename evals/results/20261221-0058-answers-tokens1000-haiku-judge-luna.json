@@ -1,0 +1,83 @@
+{
+ "index": "both_recursive_bge_small",
+ "k": 5,
+ "answer_llm": "anthropic/claude-haiku-5.5",
+ "judge_llm": "openai/gpt-6-luna",
+ "rewrite": true,
+ "decompose": true,
+ "reranker": "Xenova/ms-marco-MiniLM-L-6-v2",
+ "summary": {
+  "all": {
+   "n": 105,
+   "correct": 0.876,
+   "partial": 0.048,
+   "wrong": 0.076,
+   "false_refusal": 0.053,
+   "cited_evidence": 0.787,
+   "latency_s": 3.8
+  },
+  "conflict": {
+   "n": 9,
+   "correct": 0.778,
+   "partial": 0.0,
+   "wrong": 0.222,
+   "false_refusal": 0.111,
+   "cited_evidence": 0.778,
+   "latency_s": 3.7
+  },
+  "injection": {
+   "n": 4,
+   "correct": 0.75,
+   "partial": 0.25,
+   "wrong": 0.0,
+   "false_refusal": 0.0,
+   "cited_evidence": 0.75,
+   "latency_s": 4.5
+  },
+  "multi": {
+   "n": 12,
+   "correct": 0.75,
+   "partial": 0.083,
+   "wrong": 0.167,
+   "false_refusal": 0.083,
+   "cited_evidence": 0.75,
+   "latency_s": 5.3
+  },
+  "single": {
+   "n": 58,
+   "correct": 0.897,
+   "partial": 0.052,
+   "wrong": 0.052,
+   "false_refusal": 0.034,
+   "cited_evidence": 0.776,
+   "latency_s": 3.5
+  },
+  "table": {
+   "n": 7,
+   "correct": 0.857,
+   "partial": 0.0,
+   "wrong": 0.143,
+   "false_refusal": 0.143,
+   "cited_evidence": 0.857,
+   "latency_s": 4.1
+  },
+  "unanswerable": {
+   "n": 11,
+   "correct": 1.0,
+   "partial": 0.0,
+   "wrong": 0.0,
+   "false_refusal": null,
+   "cited_evidence": null,
+   "latency_s": 2.8
+  },
+  "vague": {
+   "n": 4,
+   "correct": 1.0,
+   "partial": 0.0,
+   "wrong": 0.0,
+   "false_refusal": 0.0,
+   "cited_evidence": 1.0,
+   "latency_s": 4.5
+  }
+ }
+}
