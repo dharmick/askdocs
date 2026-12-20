@@ -43,3 +43,13 @@ def test_build_and_search(conn, tmp_path):
 def test_bad_index_name_rejected():
     with pytest.raises(ValueError):
         db.table("x; DROP TABLE y")
+
+
+def test_bm25_finds_exact_code_and_rrf_merges():
+    from askdocs.retrieve import BM25, Hit, rrf
+    rows = [("a", 0, "sku TT-KU-002 mustard kurta stock 8", {}), ("b", 0, "sku TT-KU-004 rose kurta stock 0", {}),
+            ("c", 0, "paid leave eighteen days", {})]
+    top = BM25(rows).search("TT-KU-002 stock", 3)
+    assert top[0].doc_id == "a" and all(h.doc_id != "c" or h.score == 0 for h in top[1:])
+    h = lambda d: Hit(d, 0, "", {}, 0)
+    assert [x.doc_id for x in rrf([[h("x"), h("y")], [h("y"), h("z")]], 3)] == ["y", "x", "z"]

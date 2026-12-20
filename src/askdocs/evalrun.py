@@ -11,7 +11,7 @@ import argparse, csv, json, math, re, time
 from pathlib import Path
 
 from askdocs import db
-from askdocs.retrieve import Hit, dense
+from askdocs.retrieve import MODES, Hit
 
 ROOT = Path(__file__).resolve().parents[2]
 WORD = re.compile(r"\w+")
@@ -40,7 +40,8 @@ def score_case(hits: list[Hit], evidence: list[str], prefix: str, ks=(1, 5, 10))
     return out
 
 
-def run(conn, embedder, index: str, cases_path: Path, prefix: str, search=dense, k: int = 10) -> list[dict]:
+def run(conn, embedder, index: str, cases_path: Path, prefix: str, search=None, k: int = 10) -> list[dict]:
+    search = search or MODES["dense"]
     rows = []
     for c in csv.DictReader(cases_path.open()):
         if c["answerable"] != "yes" or c["type"] == "vague":  # vague needs query rewriting from history
@@ -65,14 +66,15 @@ def summarize(rows: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", required=True); ap.add_argument("--tag", default="run")
+    ap.add_argument("--mode", default="dense", choices=list(MODES))
     ap.add_argument("--model", default="BAAI/bge-small-en-v1.5"); ap.add_argument("--dim", type=int, default=384)
     a = ap.parse_args()
     from askdocs.embed import FastEmbedder
     conn, emb = db.connect(), FastEmbedder(a.model, a.dim)
-    rows = run(conn, emb, a.index, ROOT / "evals" / "cases_tarang.csv", prefix="")
+    rows = run(conn, emb, a.index, ROOT / "evals" / "cases_tarang.csv", prefix="", search=MODES[a.mode])
     summ = summarize(rows)
     out = ROOT / "evals" / "results" / f"{time.strftime('%Y%m%d-%H%M')}-{a.tag}"
-    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "model": a.model, "summary": summ}, indent=1))
+    out.with_suffix(".json").write_text(json.dumps({"index": a.index, "mode": a.mode, "model": a.model, "summary": summ}, indent=1))
     with out.with_suffix(".csv").open("w", newline="") as fh:
         w = csv.DictWriter(fh, rows[0].keys()); w.writeheader(); w.writerows(rows)
     for t, m in summ.items():
