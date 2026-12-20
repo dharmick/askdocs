@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so `streamlit run` finds the package without install
 
@@ -24,6 +23,7 @@ from askdocs.answer import answer
 from askdocs.docview import highlighted_html, page
 from askdocs.embed import FastEmbedder
 from askdocs.ingest import build_index
+from askdocs.origview import html_view, pdf_view
 from askdocs.parse import PARSERS, parse
 from askdocs.query import OpenRouterLlm, pipeline
 from askdocs.rerank import FastReranker
@@ -287,7 +287,7 @@ def run_question(question: str, cfg: dict, history: str) -> dict:
 
 
 @st.dialog("Source document", width="large")
-def show_document(index: str, doc_id: str, chunk: str, label: str):
+def show_document(index: str, doc_id: str, chunk: str, label: str, meta: dict):
     entry = next((i for i in db.list_indexes(get_conn()) if i["name"] == index), None)
     st.markdown(f"**{label}**  \n`{doc_id}`")
     try:
@@ -296,35 +296,28 @@ def show_document(index: str, doc_id: str, chunk: str, label: str):
         st.warning("The original file is not available any more (moved or deleted). The cited passage:")
         st.text(chunk)
         return
+    ext = doc_id.rsplit(".", 1)[-1].lower()
+    view, note = None, ""
+    try:
+        if ext == "pdf":
+            view = pdf_view(data, chunk, meta.get("page"))
+            view, note = view if view else (None, "")
+        elif ext in ("html", "htm", "md"):
+            view = html_view(data, chunk, markdown=(ext == "md"))
+    except Exception:
+        view = None  # a file the viewers cannot handle: use the text view below
+    if view:
+        if note:
+            st.caption(note)
+        st.iframe(view, height=620)
+        return
     blocks = parse(doc_id, data)
     body, found = highlighted_html(blocks, chunk)
-    ext = doc_id.rsplit(".", 1)[-1].lower()
-    tab_text, tab_orig = st.tabs(["Text with the cited passage highlighted", "Original file"])
-    with tab_text:
-        if not found:
-            st.caption("The passage could not be located in the text; showing the whole document.")
-        st.iframe(page(body), height=520)
-    with tab_orig:
-        if ext == "pdf":
-            st.pdf(data, height=520)
-        elif ext in ("html", "htm"):
-            st.iframe(safe_html(data), height=520)
-        elif ext == "md":
-            st.markdown(data.decode("utf-8", "replace"))
-        else:
-            st.text(data.decode("utf-8", "replace"))
-
-
-def safe_html(data: bytes) -> str:
-    """The original HTML of a document, without scripts or embedded frames: the iframe shares the page's origin, and the
-    files in the folder are not trusted."""
-    soup = BeautifulSoup(data, "lxml")
-    for t in soup(["script", "iframe", "object", "embed", "base"]):
-        t.decompose()
-    for t in soup.find_all(True):
-        for a in [a for a in t.attrs if a.lower().startswith("on")]:
-            del t.attrs[a]
-    return str(soup)
+    if ext in ("pdf", "html", "htm", "md"):
+        st.caption("The passage could not be located in the original file, so this is the extracted text with the passage highlighted.")
+    elif not found:
+        st.caption("The passage could not be located in the text; showing the whole document.")
+    st.iframe(page(body), height=620)
 
 
 def show_assistant(m: dict):
@@ -343,7 +336,7 @@ def show_assistant(m: dict):
             if cols[j % len(cols)].button(f"[{i + 1}] {s['doc_id'].rsplit('/', 1)[-1]}", key=f"cite-{m['id']}-{i}",
                                           help=s["doc_id"] + (f" ({where})" if where else ""), width="stretch"):
                 show_document(m["config"]["index"], s["doc_id"], s["text"], f"[{i + 1}] {s['doc_id'].rsplit('/', 1)[-1]}"
-                              + (f" ({where})" if where else ""))
+                              + (f" ({where})" if where else ""), s["meta"])
     with st.expander("How this was found"):
         asked = m.get("asked")
         st.markdown(f"**Searched for{' (rewritten)' if m['query'] != asked else ''}:** {m['query']}")
